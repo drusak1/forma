@@ -1,0 +1,243 @@
+dialog.graph-view[open] {
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 42px);
+  max-width: unset;
+  height: calc(100vh - 42px);
+  max-height: unset;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.graph-view > header {
+  gap: 14px;
+  padding: 14px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.graph-view h2 {
+  max-width: 36vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph-logo,
+.graph-topic span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #eef2ff;
+  color: var(--accent);
+  border-radius: 11px;
+  width: 38px;
+  height: 38px;
+}
+.graph-logo svg {
+  width: 22px;
+  height: 22px;
+}
+.graph-scale {
+  display: flex;
+  border: 1px solid var(--edge);
+  padding: 2px;
+  border-radius: 10px;
+}
+.graph-scale button {
+  padding: 5px 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.graph-scale button:nth-child(2) {
+  min-width: 57px;
+}
+.graph-scale button:last-child {
+  border-left: 1px solid var(--edge);
+  border-radius: 0 7px 7px 0;
+}
+.graph-body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+}
+.graph-canvas {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: none;
+  flex: 1;
+  user-select: none;
+  cursor: grab;
+  background:
+    radial-gradient(#dbe2ef 0.9px, transparent 1px) center top / 18px 18px,
+    #f8faff;
+}
+.graph-canvas:active {
+  cursor: grabbing;
+}
+.graph-surface {
+  margin: auto;
+  position: relative;
+  overflow: clip;
+  flex-shrink: 0;
+}
+.graph-links {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.graph-topic {
+  position: absolute;
+  background: white;
+  border-radius: 12px;
+  border: 1.5px solid #d5deed;
+  box-shadow: 0 3px 6px #22346909;
+  overflow: hidden;
+  text-align: left;
+  justify-content: start;
+  padding: 9px 10px;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.24;
+}
+.graph-topic span {
+  background: #f0f3f9;
+  border-radius: 50%;
+  color: #526280;
+  font-size: 12px;
+  font-weight: 650;
+  width: 27px;
+  height: 27px;
+}
+.graph-topic b {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.graph-topic i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: #9864d9;
+}
+.graph-topic.active span {
+  color: #7b45be;
+  background: #f3ecfd;
+}
+.graph-topic.near {
+  border-color: #9bb2ff;
+}
+.graph-topic.current {
+  color: white;
+  background: linear-gradient(130deg, #4c72fb, #304dd4);
+  border-color: #3153e7;
+  box-shadow: 0 5px 12px #2246c226;
+}
+.graph-topic.current span {
+  background: #ffffff30;
+  color: white;
+}
+.graph-topic.cleared {
+  background: #effbf7;
+  color: #096553;
+  border-color: #76cfb4;
+}
+.graph-topic.cleared span {
+  background: #109976;
+  color: white;
+}
+.graph-topic.cleared svg {
+  stroke-width: 3;
+}
+.graph-topic:hover,
+.graph-topic[aria-pressed='true'] {
+  outline: 2.5px solid #6688f6;
+  outline-offset: 3px;
+  box-shadow: 0 4px 16px #2c5bd025;
+}
+.graph-topic:focus-visible {
+  outline: 3px dashed var(--accent);
+}
+.graph-view footer {
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  padding: 17px 22px;
+  border-top: 1px solid var(--edge);
+  display: grid;
+  gap: 13px;
+}
+.graph-details,
+.graph-relatives {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.graph-details .flex {
+  max-height: 112px;
+  overflow: auto;
+  user-select: text;
+}
+.graph-details h3 {
+  margin-top: 4px;
+  line-height: 1.35;
+  font-size: 15px;
+}
+.graph-details strong {
+  color: var(--accent);
+}
+.graph-relatives {
+  gap: 6px;
+  overflow: auto;
+  white-space: nowrap;
+}
+.graph-relatives small {
+  margin-right: 5px;
+}
+.graph-relatives button {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 20px;
+  color: #3556b8;
+  background: #eff3ff;
+  max-width: 300px;
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.graph-relatives button:hover {
+  background: #dce5ff;
+}
+.graph-editor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 355px;
+  background: #fff;
+  box-shadow: -4px 0 15px #1c366613;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 20px;
+  overflow: auto;
+}
+.graph-editor header {
+  margin: 0;
+}
+.graph-choices {
+  flex: 1;
+  overflow: auto;
+  min-height: 50px;
+}
+.graph-choices label {
+  padding: 8px 0;
+  font-size: 13px;
+  cursor: pointer;
+}

@@ -1,0 +1,62 @@
+# macOS
+.DS_Store
+.AppleDouble
+._*
+
+# Local editor settings
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Dependencies and virtual environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Build output, caches and test reports
+/dist/
+/build/
+/out/
+.next/
+.nuxt/
+.cache/
+coverage/
+.pytest_cache/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Desktop builds and isolated QA data
+/release/
+/.stage/
+/test-results/
+/playwright-report/
+/.qa/
+*.sqlite*
+
+# Personal study workspaces and local-only planning documents
+/Forma/
+/Forma.json
+/Forma.md
+/Forma-*.md
+/Recovery/
+/docs/PRIVATE_*.md
+/docs/*INTERVIEW*.md
+/docs/*REVIEW*.md
+/docs/PRODUCT_SPEC*.md
+/docs/PRODUCT_ANALYSIS.md

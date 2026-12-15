@@ -1,0 +1,44 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ig1VJDxfr7soZRilOvlChwsexZ6m9rEejBmU+bjd0Bo='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Почему достаточно одного числа? · Forma</title>
+ <style>*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#19243e;font:17px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}main{max-width:825px;margin:auto;padding:clamp(16px,5vw,46px) 18px 70px}header{background:linear-gradient(125deg,#dce5ff,#ebf6ff);border-radius:24px;padding:clamp(18px,5vw,38px)}b,small{font-size:13px;font-weight:650;color:#354fc1}h1{font-size:clamp(28px,5vw,42px);line-height:1.14;margin:.55em 0}h2{font-size:22px;margin:32px 0 12px}details,section{margin:10px 0;background:white;border:1px solid #dfe4f2;border-radius:16px;padding:18px 22px}summary{cursor:pointer;font-weight:650}p,li{white-space:pre-wrap}p{margin:12px 0 0}li{min-height:84px}ol{list-style:none;padding:0;margin:0}nav{display:flex;align-items:center;justify-content:space-between;margin-top:12px}button{border:1px solid #cdd7f1;border-radius:10px;padding:10px 16px;font:inherit;color:#253f9d;cursor:pointer;background:#f7f9ff}button:hover{background:#e8efff}button:disabled{opacity:.42;cursor:default}.question button{display:block;width:100%;margin:8px 0;text-align:left;white-space:pre-wrap}.right{background:#e2f9ee!important;color:#076447;border-color:#76cfb4}.wrong{background:#fff0eb!important;color:#963519;border-color:#f6b9aa}#score{float:right}footer{margin-top:30px;font-size:13px;color:#516079}</style></head>
+ <body><main><header><b>FORMA &nbsp; / &nbsp; КОНСПЕКТ</b><h1>Почему достаточно одного числа?</h1><p>Задача: найти максимум непустого массива за один проход. Покажем, что минимальное состояние — это не догадка, а следствие инварианта.</p></header>
+ <h2>Главное</h2><details open><summary>Что мы обещаем после каждого шага</summary><p>После обработки первых k элементов best равен наибольшему из них. Это инвариант: он верен перед каждым очередным сравнением и после него. Хранить все просмотренные числа не нужно.</p></details><details><summary>Как обосновать решение на интервью</summary><p>База: после первого элемента best = a[0].
+Переход: новый элемент x либо превосходит прежний максимум, либо нет. В обоих случаях max(best, x) — максимум расширенного префикса.
+Завершение: после последнего шага префикс совпадает со всем массивом.</p></details><details><summary>Какая цена у такого решения?</summary><p>Для n элементов делаем n − 1 сравнение: время Θ(n). Дополнительная память Θ(1), если каждое число занимает одно машинное слово. Меньше одного полного просмотра в общем случае недостаточно: непрочитанный элемент мог оказаться наибольшим.</p></details>
+ <h2>Пример по шагам</h2><section><ol aria-live="polite"><li>[−8, −3, −6, −1] · первый элемент
+best = −8. Если бы мы взяли 0, ответ уже не совпадал бы с максимумом первого элемента.</li><li>[−8, −3] · сравнение с −3
+−3 больше −8, значит best = −3. Значение −8 нам уже не понадобится.</li><li>[−8, −3, −6] · сравнение с −6
+−6 меньше −3. Оставляем best = −3. Локальное снижение не даёт оснований остановиться.</li><li>[−8, −3, −6, −1] · сравнение с −1
+best = −1. Весь массив обработан: инвариант теперь утверждает ровно то, что требовалось доказать.</li></ol><nav><button id="back">← Назад</button><small id="count"></small><button id="next">Дальше →</button></nav></section>
+ <h2><small id="score" aria-live="polite"></small>Самопроверка</h2><section class="question" data-correct="1">1. Какой массив опровергает инициализацию best = 0?<button>[4, 1]</button><button>[−5, −2]</button><button>[0, −2]</button><p role="status" hidden><strong></strong>Все элементы отрицательные. Алгоритм с нулём вернул бы 0 вместо −2.</p></section><section class="question" data-correct="1">2. При просмотре [2, 9, 4, 11] мы только что обработали 4. Что гарантирует инвариант?<button>9 — максимум всего массива</button><button>9 — максимум просмотренной части</button><button>4 — локальный максимум</button><p role="status" hidden><strong></strong>Впереди ещё 11. Обработанный префикс — [2, 9, 4], его максимум равен 9.</p></section><section class="question" data-correct="0">3. Теперь нужен индекс первого максимума. Когда заменять сохранённый индекс?<button>Только при строго большем значении</button><button>При большем или равном значении</button><p role="status" hidden><strong></strong>При равенстве более ранний максимум нужно сохранить. Это ещё одно поле, но по-прежнему Θ(1) дополнительной памяти.</p></section>
+ <footer>Forma · Материал подготовлен с ИИ. Ответы остаются на этой странице и не меняют прогресс в приложении.</footer></main><script>(function controls() {
+  const steps = [...document.querySelectorAll('li')],
+    back = document.querySelector('#back'),
+    next = document.querySelector('#next')
+  let at = 0
+  function show(index) {
+    at = index
+    steps.forEach((s, i) => (s.hidden = i !== at))
+    back.disabled = at === 0
+    next.disabled = at === steps.length - 1
+    document.querySelector('#count').textContent = `${at + 1} / ${steps.length}`
+  }
+  back.onclick = () => show(at - 1)
+  next.onclick = () => show(at + 1)
+  show(0)
+  const questions = [...document.querySelectorAll('.question')]
+  for (const q of questions) {
+    const buttons = [...q.querySelectorAll('button')]
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          const ok = i === Number(q.dataset.correct)
+          buttons.forEach((x) => x.removeAttribute('class'))
+          b.className = ok ? 'right' : 'wrong'
+          q.querySelector('strong').textContent = ok ? 'Верно. ' : 'Пока нет. '
+          q.querySelector('p').hidden = false
+          document.querySelector('#score').textContent =
+            'Верно: ' + questions.filter((x) => x.querySelector('.right')).length + ' из ' + questions.length
+        }),
+    )
+  }
+})()</script></body></html>

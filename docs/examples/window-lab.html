@@ -1,0 +1,412 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-grbipb3JDX6ZR/GqWuRf6Co5ATcCCGbDGz8DEB3uMdY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Почему окно нельзя двигать назад · Forma</title>
+ <style>* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #1c2937;
+  background: #f9f9f6;
+  overflow-wrap: anywhere;
+  font:
+    17px/1.65 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 880px;
+  margin: auto;
+  padding: clamp(22px, 6vw, 68px) 20px 70px;
+}
+header {
+  border-top: 3px solid #163f41;
+  padding-top: 22px;
+}
+header > p {
+  font-size: 19px;
+  color: #42505e;
+}
+small,
+output,
+.numbers,
+.toc a {
+  font: 650 13px/1.6 system-ui;
+  color: #006d68;
+}
+h1,
+h2 {
+  font-family: Georgia, serif;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: pretty;
+}
+h1 {
+  font-size: clamp(34px, 5.3vw, 53px);
+  margin: 18px 0;
+}
+h2 {
+  font-size: clamp(24px, 4vw, 32px);
+  margin: 0 0 16px;
+}
+h3 {
+  font-size: 21px;
+  line-height: 1.24;
+  margin: 6px 0;
+}
+section {
+  border-top: 1px solid #d5dad9;
+  padding: 30px 0;
+  scroll-margin-top: 12px;
+}
+section > small {
+  display: block;
+  margin-bottom: 8px;
+}
+p,
+li {
+  white-space: pre-wrap;
+}
+p {
+  margin: 12px 0;
+}
+ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+li {
+  min-height: 84px;
+}
+nav,
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.switch,
+.toc {
+  justify-content: flex-start;
+}
+.toc {
+  margin: 25px 0;
+  gap: 6px 18px;
+}
+.toc a {
+  text-underline-offset: 4px;
+}
+aside,
+.question,
+.walk {
+  margin: 20px 0 0;
+  border-radius: 16px;
+  border: 1px solid #d2e0df;
+  background: white;
+  padding: clamp(14px, 3vw, 28px);
+}
+button,
+select,
+input {
+  font: inherit;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid #b6cecd;
+  padding: 8px 12px;
+  color: #0d5152;
+  background: white;
+}
+button,
+select,
+summary,
+input[type='range'] {
+  cursor: pointer;
+}
+button,
+summary,
+label,
+.numbers {
+  font-size: 15px;
+  font-weight: 600;
+}
+button:hover,
+summary:hover {
+  background: #e4f5f0;
+}
+button[aria-pressed='true'] {
+  color: white;
+  background: #096762;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+summary {
+  color: #006d68;
+}
+input[type='range'] {
+  width: 100%;
+  display: block;
+  accent-color: #08786f;
+  padding: 0;
+  margin: 12px 0;
+}
+input[type='text'] {
+  width: 155px;
+}
+pre {
+  white-space: pre-wrap;
+  font:
+    15px/1.6 ui-monospace,
+    monospace;
+  color: #e0fff8;
+  background: #183338;
+  border-radius: 9px;
+  padding: 13px 15px;
+}
+.cells {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.cells span {
+  min-width: 42px;
+  text-align: center;
+  border-radius: 7px;
+  background: #eef0f4;
+  color: #566374;
+  padding: 6px 5px;
+  font: 650 21px monospace;
+}
+.cells small {
+  display: block;
+  color: inherit;
+  font-size: 11px;
+}
+.result,
+.in,
+.right {
+  background: #dcf4ea !important;
+  color: #02534c !important;
+}
+.result {
+  padding: 12px 16px;
+  border-left: 3px solid;
+  border-radius: 4px;
+}
+.bad,
+.wrong {
+  background: #ffe5d9 !important;
+  color: #903310 !important;
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(100px, 33%) 1fr 44px;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.bar div {
+  background: #eff2f2;
+}
+.bar i {
+  display: block;
+  height: 16px;
+  background: #188478;
+  min-width: 1px;
+}
+.bar:nth-of-type(3) i {
+  background: #be6729;
+}
+.question button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+#score {
+  display: block;
+}
+footer {
+  font-size: 13px;
+  color: #556171;
+  margin-top: 24px;
+}
+dt {
+  font-weight: 680;
+}
+dd {
+  margin: 0 0 12px;
+}
+details {
+  margin-top: 14px;
+}
+.rule {
+  border-left: 3px solid #dd9d4c;
+  padding-left: 16px;
+  margin-top: 18px;
+}
+</style></head>
+ <body><main><header><small>FORMA &nbsp; / &nbsp; ИНТЕРАКТИВНЫЙ УРОК</small><h1>Почему окно нельзя двигать назад</h1><p>Две почти одинаковые строчки кода. Одна проходит тесты, другая незаметно возвращает в окно уже отброшенные символы. Найдём первый неверный шаг, докажем исправление и посчитаем работу.</p></header>
+ <nav class="toc" aria-label="Разделы"><a href="#s0">1. Что мы обещаем после каждого шага?</a><a href="#s1">2. Контрпример в четырёх буквах</a><a href="#s2">3. Доказательство без фразы «это очевидно»</a><a href="#s3">4. Как обосновать время и память</a><a href="#practice">Пример</a><a href="#check">Самопроверка</a><a href="#sheet">Шпаргалка</a></nav>
+ <section id="s0"><small>РАЗДЕЛ 1 / 4</small><h2>Что мы обещаем после каждого шага?</h2><p>Задача: найти длину самой длинной подстроки без повторов. Подстрока идёт подряд: вычёркивать символ из середины нельзя.
+
+Зафиксируем правый конец R. Для каждого R нужна самая длинная допустимая подстрока, заканчивающаяся в R. Если научимся находить её, глобальный максимум никуда не потеряется: у любой оптимальной подстроки есть свой правый конец.
+
+Инвариант сильнее, чем «повторов нет». После обработки R граница L — минимальное начало, при котором в строке от L до R включительно символы различны. Просто пустое окно тоже не содержит повторов, но оно ничего не оптимизирует.</p><aside data-lab="contrast"><small>ЭКСПЕРИМЕНТ</small><h3>В окне «ab» появился ещё один b. Где теперь должен быть L?</h3><div class="switch"><button>Сдвинуть на 1</button><button>За прошлую b</button><button>Отбросить всё</button></div><article><pre>a [b b]   ·   L = 1</pre><details><summary>Проверить прогноз</summary><p>В окне две b. Одного сдвига недостаточно: важно, где именно лежит предыдущее вхождение.</p></details></article><article><pre>a b [b]   ·   L = 2</pre><details><summary>Проверить прогноз</summary><p>Это самый длинный допустимый суффикс. Любое более раннее начало включит обе b.</p></details></article><article><pre>a b b []   ·   L = 3</pre><details><summary>Проверить прогноз</summary><p>Повторов нет, но окну можно вернуть последнюю b. Условие допустимости выполнено, условие максимальности нарушено.</p></details></article></aside><p class="rule"><b>Запомни. </b>Сформулируй, чем твоё окно лучше любого другого допустимого окна с тем же правым концом.</p></section><section id="s1"><small>РАЗДЕЛ 2 / 4</small><h2>Контрпример в четырёх буквах</h2><p>last[x] хранит последний индекс x во всём обработанном префиксе. Это не обязательно индекс внутри текущего окна. На последнем шаге abba предыдущая a осталась слева от L. Попробуй довериться только last[x] — и посмотри, что вернётся в окно вместе с ней.</p><aside data-lab="window"><small>ЭКСПЕРИМЕНТ</small><h3>Что сломает окно без повторов?</h3><p>Найди длину самой длинной подстроки без повторов. Попробуй на последней букве <b>abba</b> убрать max. Почему левая граница отступила?</p><div class="switch"><label>Строка <input type="text" maxlength="14" value="abba" spellcheck="false"></label><label>При повторе <select><option value="ok">Не двигать L назад</option><option value="wrong">Всегда брать last + 1</option></select></label></div><pre class="line"></pre><div class="cells"></div><label>Шаг <output></output><input type="range" min="0" max="3" value="3"></label><div class="switch"><button class="prev">← Шаг</button><button class="forward">Шаг →</button><button class="reset">Контрпример</button></div><p class="numbers"></p><p class="result" aria-live="polite"></p></aside><p class="rule"><b>Запомни. </b>last[x] + 1 — нижняя граница, а не указание обязательно туда перейти.</p></section><section id="s2"><small>РАЗДЕЛ 3 / 4</small><h2>Доказательство без фразы «это очевидно»</h2><p>База: до первого символа окно пусто, L = 0.
+
+Переход: добавляем x. Начало левее прежнего L уже не годилось из-за повтора; добавление символа его не устраняет. Вторая граница — индекс последнего x плюс один: иначе новый x образует пару.
+
+Обе границы необходимы. Их максимум достаточен: старый фрагмент остался без повторов, а предыдущий x отсечён. Значит, мы взяли минимальное допустимое начало.
+
+После последнего шага best — максимум по всем правым концам. Для пустой строки цикл не запускается, правильный ответ 0.</p><pre>last = {}
+left = best = 0
+for right, x in enumerate(s):
+    left = max(left, last.get(x, -1) + 1)
+    last[x] = right
+    best = max(best, right - left + 1)</pre><p class="rule"><b>Запомни. </b>Сначала докажи необходимость каждой границы, затем достаточность их максимума.</p></section><section id="s3"><small>РАЗДЕЛ 4 / 4</small><h2>Как обосновать время и память</h2><p>Версия с last перепрыгивает за дубликат за одно обновление L. При обычном предположении об ожидаемой константной цене операций хеш-таблицы это O(n) времени. Словарь хранит индекс каждого встреченного символа: O(min(n, |Σ|)) памяти. Константа — только при заранее фиксированном алфавите.
+
+Есть другая версия: храним символы окна в множестве и удаляем их слева по одному, пока не уйдёт дубликат. Два вложенных цикла, но каждый символ добавляется один раз и удаляется не более одного раза. Сравни эту оценку с перебором всех пар.</p><aside data-lab="growth"><small>ЭКСПЕРИМЕНТ</small><h3>Два указателя или все пары?</h3><p>Предскажи, что вырастет вдвое, а что — почти вчетверо. Сдвинь ползунок.</p><label>Размер n = <output></output><input type="range" min="4" max="100" value="12"></label><div class="bar"><span>Один проход · n</span><div><i></i></div><strong></strong></div><div class="bar"><span>Окно · до 2n − 1</span><div><i></i></div><strong></strong></div><div class="bar"><span>Пары i &lt; j · n(n − 1)/2</span><div><i></i></div><strong></strong></div><p class="result" aria-live="polite"></p><p>Считаем не секунды, а действия: посещения, перемещения границ непустого окна только вправо или проверки пар. Граница R посещает n позиций, L сдвигается максимум n − 1 раз. Цена одного действия должна быть ограничена.</p></aside><p class="rule"><b>Запомни. </b>Не умножай оценки двух циклов, если указатель внутреннего цикла не сбрасывается.</p></section>
+ <section id="practice"><h2>Пример по шагам</h2><div class="walk"><ol aria-live="polite"><li>Проверь себя на dvdf. После dv у нас L = 0, лучшая длина 2. Предскажи положение L после второй d.</li><li>Предыдущая d на позиции 0, поэтому L становится 1. Окно vd, best пока 2. Нужно ли снова двигать L для f?</li><li>f ещё не встречалась, L остаётся 1. Окно vdf имеет длину 3. Обнуление всего окна при повторе потеряло бы v.</li></ol><nav><button id="back">← Назад</button><small id="count"></small><button id="next">Дальше →</button></nav></div></section>
+ <section id="check"><h2>Самопроверка</h2><small id="score" aria-live="polite"></small><div class="question" data-correct="1">1. Что произойдёт при записи last[x] = R до вычисления L?<button>Ничего</button><button>Окно станет пустым</button><p role="status" hidden><strong></strong>Мы прочитаем только что записанный индекс R и потребуем L ≥ R + 1.</p></div><div class="question" data-correct="0">2. Когда O(1) дополнительной памяти — честная оценка для словаря?<button>Если алфавит фиксирован, например 26 букв</button><button>Если мы идём по строке только один раз</button><p role="status" hidden><strong></strong>Один проход не ограничивает число различных символов. А фиксированный алфавит ограничивает.</p></div></section>
+ <section id="sheet"><h2>Шпаргалка</h2><dl><dt>Инвариант</dt><dd>Самый длинный суффикс без повторов для текущего R.</dd><dt>Правило</dt><dd>L ← max(L, last[x] + 1), затем обнови last[x].</dd><dt>Контрпример</dt><dd>abba проверяет отступление L, dvdf — лишний сброс.</dd><dt>Цена</dt><dd>O(n) ожидаемого времени, O(min(n, |Σ|)) дополнительной памяти.</dd></dl></section>
+ <footer>Forma · Материал подготовлен с ИИ. Ответы остаются на этой странице и не меняют прогресс в приложении.</footer></main><script>(function controls() {
+  const steps = [...document.querySelectorAll('.walk li')],
+    back = document.querySelector('#back'),
+    next = document.querySelector('#next')
+  let at = 0
+  function show(index) {
+    at = index
+    steps.forEach((s, i) => (s.hidden = i !== at))
+    back.disabled = at === 0
+    next.disabled = at === steps.length - 1
+    document.querySelector('#count').textContent = `${at + 1} / ${steps.length}`
+  }
+  back.onclick = () => show(at - 1)
+  next.onclick = () => show(at + 1)
+  show(0)
+  const questions = [...document.querySelectorAll('.question')]
+  for (const q of questions) {
+    const buttons = [...q.querySelectorAll('button')]
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          const ok = i === Number(q.dataset.correct)
+          buttons.forEach((x) => x.removeAttribute('class'))
+          b.className = ok ? 'right' : 'wrong'
+          q.querySelector('strong').textContent = ok ? 'Верно. ' : 'Пока нет. '
+          q.querySelector('p').hidden = false
+          document.querySelector('#score').textContent =
+            'Верно: ' + questions.filter((x) => x.querySelector('.right')).length + ' из ' + questions.length
+        }),
+    )
+  }
+})();(function experiments() {
+  for (const root of document.querySelectorAll('[data-lab]')) {
+    const el = (s) => root.querySelector(s),
+      all = (s) => [...root.querySelectorAll(s)]
+    if (root.dataset.lab === 'contrast') {
+      const buttons = all('button'),
+        panels = all('article')
+      buttons.forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            buttons.forEach((other, k) => other.setAttribute('aria-pressed', String(i === k)))
+            panels.forEach((p, k) => (p.hidden = k !== i))
+          }),
+      )
+      buttons[0].click()
+      continue
+    }
+    if (root.dataset.lab === 'growth') {
+      const draw = () => {
+        const n = Number(el('input').value),
+          values = [n, 2 * n - 1, (n * (n - 1)) / 2]
+        el('output').textContent = n
+        all('.bar').forEach((row, i) => {
+          row.querySelector('i').style.width = `${(100 * values[i]) / Math.max(...values)}%`
+          row.querySelector('strong').textContent = values[i]
+        })
+        el('.result').textContent =
+          `Если удвоить n до ${2 * n}, проход сделает ${2 * n} шагов (×2), а число пар вырастет с ${values[2]} до ${n * (2 * n - 1)} (×${((2 * (2 * n - 1)) / (n - 1)).toFixed(2)}).`
+      }
+      el('input').oninput = draw
+      draw()
+      continue
+    }
+    const field = el('input'),
+      slider = el('input[type=range]'),
+      broken = el('select')
+    function draw() {
+      const a = Array.from(field.value).slice(0, 14)
+      slider.max = Math.max(0, a.length - 1)
+      const r = Number(slider.value),
+        wrong = broken.value === 'wrong'
+      const last = new Map()
+      let start = 0,
+        best = 0,
+        previous,
+        old = 0,
+        ideal = 0,
+        reference = 0
+      for (let i = 0; i <= r && i < a.length; i++) {
+        old = start
+        previous = last.get(a[i])
+        if (previous !== undefined) {
+          start = wrong ? previous + 1 : Math.max(start, previous + 1)
+          ideal = Math.max(ideal, previous + 1)
+        }
+        last.set(a[i], i)
+        best = Math.max(best, i - start + 1)
+        reference = Math.max(reference, i - ideal + 1)
+      }
+      const visible = a.slice(start, r + 1),
+        ok = visible.length === new Set(visible).size
+      el('.cells').replaceChildren(
+        ...a.map((x, i) => {
+          const cell = document.createElement('span')
+          cell.className = i >= start && i <= r ? 'in' : 'out'
+          if (i >= start && i <= r && visible.indexOf(x) !== visible.lastIndexOf(x)) cell.classList.add('bad')
+          const label = document.createElement('small')
+          label.textContent = `${i}${i === start ? ' L' : ''}${i === r ? ' R' : ''}`
+          cell.textContent = x === ' ' ? '␣' : x
+          cell.append(label)
+          return cell
+        }),
+      )
+      el('.line').textContent = wrong ? 'L = last[x] + 1' : 'L = max(L, last[x] + 1)'
+      el('.numbers').textContent = `Лучший результат: ${best}   ·   Эталон на этом префиксе: ${reference}`
+      el('.result').classList.toggle('bad', !ok)
+      el('.result').textContent = !a.length
+        ? 'Введи строку.'
+        : `${previous === undefined ? 'Символ встречается впервые.' : `Предыдущее вхождение — ${previous}. L: ${old} → ${start}.`} ${ok ? 'В окне нет повторов.' : `Инвариант нарушен: в «${visible.join('')}» есть повтор. Верная граница L = ${ideal}.`}`
+      el('.prev').disabled = !r
+      el('.forward').disabled = r >= a.length - 1
+      el('output').textContent = a.length ? `${r + 1} / ${a.length}` : '0 / 0'
+    }
+    const reset = () => {
+      slider.max = Math.max(0, Array.from(field.value).length - 1)
+      slider.value = slider.max
+      draw()
+    }
+    field.oninput = reset
+    slider.oninput = draw
+    broken.onchange = draw
+    el('.prev').onclick = () => {
+      slider.stepDown()
+      draw()
+    }
+    el('.forward').onclick = () => {
+      slider.stepUp()
+      draw()
+    }
+    el('.reset').onclick = () => {
+      field.value = 'abba'
+      broken.value = 'wrong'
+      reset()
+    }
+    reset()
+  }
+})()</script></body></html>
