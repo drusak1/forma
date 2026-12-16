@@ -43,10 +43,28 @@ export function roadmap(steps: Step[]) {
     const concept = concepts.find(([, match]) => match.test(step.title))
     const suggested = concept?.slice(2).flatMap((name) => known.get(String(name)) || []) || []
     const inferred = suggested.length ? suggested : i ? [steps[i - 1].id] : []
-    const parents = [...new Set((step.after ?? inferred).filter((id) => seen.has(id)))]
+    const parents = [
+      ...new Set(
+        (step.after ?? step.graphHint?.links.map((l) => l.id) ?? inferred).filter((id) => seen.has(id)),
+      ),
+    ]
     if (concept) known.set(concept[0], step.id)
     seen.add(step.id)
-    return { step, i, label: step.short || concept?.[0] || step.title, parents }
+    const reasons = parents.map((id) => {
+      const explanation = step.graphHint?.links.find((l) => l.id === id)?.why
+      if (explanation) return 'Планировщик: ' + explanation
+      if (step.after) return 'Связь выбрана вручную.'
+      return suggested.length
+        ? 'Подобрано по названию темы.'
+        : 'Соседние темы в плане. Это не обязательное условие.'
+    })
+    return {
+      step,
+      i,
+      label: step.short || step.graphHint?.short || concept?.[0] || step.title,
+      parents,
+      reasons,
+    }
   })
   return nodes
 }

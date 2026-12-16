@@ -1,5 +1,7 @@
+import { trackUsage, clearUsage, type Usage } from './usage.ts'
+import { defaults, resolveAgent, roleFor, type Settings } from './agents.ts'
 import { blank, local, minute, shift, uid, type State } from './domain.ts'
-export type Model = { slug: string; name: string }
+export type Model = { slug: string; name: string; levels?: string[] }
 export type Backup = {
   key: string
   empty: boolean
@@ -29,7 +31,11 @@ export type Startup = {
   same?: boolean
 }
 export type ShelfItem = Omit<import('./domain.ts').Reading, 'body'> & { unavailable?: boolean }
+export type PageAttachment = { chat: string; book: string; page: number; checksum: string; title: string }
 export type Sources = {
+  linked?: boolean
+  books?: { name: string; id: string; pages: number; textPages: number }[]
+  history?: { at: number; result: string }[]
   folder?: string
   count?: number
   skipped?: number
@@ -40,7 +46,40 @@ export type Sources = {
   length?: number
   error?: string
 }
+export type VaultScan = {
+  token: string
+  folder: string
+  skipped: number
+  rows: { token: string; name: string; attached: Record<string, string> }[]
+}
 export type Reply = {
+  vaultScan?: VaultScan
+  vaultResult?: { added: number; topics: number; duplicates: number }
+  usage?: Usage
+  handouts?: { id: string; name: string; role: string; pages?: number; text?: string; error?: string }[]
+  article?: import('./research.ts').Imported
+  papers?: import('./research.ts').Source[]
+  preview?: { image: string; checksum: string }
+  articleLocation?: { article: string; section: number }
+  references?: {
+    tokens?: number
+    limit?: number
+    turn: number
+    rows: {
+      page?: number
+      inline?: boolean
+      image?: boolean
+      article?: string
+      book?: string
+      heading?: string
+      file: string
+      ref: string
+      cited: boolean
+      document: boolean
+      text: string
+    }[]
+  }[]
+  versions?: { key: string; at: number; subjects: string[]; chats: number; entries: number }[]
   picked?: { ticket: string; label: string; count?: number; length?: number; skipped?: number }
   sources?: Sources
   items?: ShelfItem[]
@@ -91,8 +130,36 @@ export function save(key: string, data: unknown) {
     if (window.forma.state(key, data).error) throw Error('Не удалось сохранить данные')
   } else localStorage.setItem('forma.' + key, JSON.stringify(data))
 }
+let catalog: Model[] = [],
+  sol: Model | undefined
 export async function action(task: string, data?: unknown): Promise<Reply> {
-  if (window.forma) return window.forma.action(task, data).catch(() => ({ error: 'Приложение недоступно' }))
+  if (window.forma) {
+    if (task === 'ask' && catalog.length) {
+      const args = data as { purpose?: string; model: string }
+      const selected = resolveAgent(
+        roleFor(args.purpose),
+        read<Settings>('agents') || defaults,
+        catalog,
+        args.model,
+        sol,
+      )
+      data = { ...args, model: selected.slug, effort: selected.effort, routed: true }
+    }
+    const reply: Reply = await window.forma
+      .action(task, data)
+      .catch(() => ({ error: 'Приложение недоступно' }))
+    if (task === 'ask' && reply.usage) trackUsage(reply.usage)
+    if (reply.models) {
+      catalog = reply.models
+      sol = reply.generator
+    }
+    if (task === 'logout') {
+      clearUsage()
+      catalog = []
+      sol = undefined
+    }
+    return reply
+  }
   if (task === 'link' && typeof data === 'string' && data.startsWith('https://'))
     window.open(data, '_blank', 'noopener,noreferrer')
   return { error: 'Доступно в настольной версии' }
@@ -150,6 +217,80 @@ export function seed(today = local(Date.now())) {
       outcome: i ? 0 : undefined,
     })
   })
+  // Synthetic example: one shared prerequisite and two branches that meet in writing.
+  const polish = s.subjects[2],
+    lesson = s.chats[2]
+  const intro = uid(),
+    past = uid(),
+    sequence = uid()
+  polish.steps = [
+    {
+      id: intro,
+      title: 'Рассказать о своём дне в настоящем времени',
+      track: 'Рассказ',
+      done: true,
+      creditedBy: 'manual',
+      graphHint: { short: 'Мой день', links: [] },
+    },
+    {
+      id: past,
+      title: 'Рассказать о вчерашнем дне',
+      track: 'Рассказ',
+      done: false,
+      graphHint: {
+        short: 'Прошедшее время',
+        links: [{ id: intro, why: 'Используем знакомые глаголы и меняем время.' }],
+      },
+    },
+    {
+      id: sequence,
+      title: 'Связать три события с помощью najpierw, potem и na końcu',
+      track: 'Рассказ',
+      done: false,
+      graphHint: {
+        short: 'Порядок событий',
+        links: [{ id: intro, why: 'Чтобы связать события, нужны отдельные фразы о действиях.' }],
+      },
+    },
+    {
+      id: uid(),
+      title: 'Написать другу о прошедших выходных',
+      track: 'Письмо',
+      done: false,
+      graphHint: {
+        short: 'Письмо другу',
+        links: [
+          { id: past, why: 'Для рассказа о выходных нужны формы прошедшего времени.' },
+          { id: sequence, why: 'Слова-связки помогут выстроить рассказ по порядку.' },
+        ],
+      },
+    },
+  ]
+  lesson.stepId = past
+  lesson.messages = [
+    { role: 'assistant', content: 'Скажи «Она читала книгу» и «Он читал книгу».' },
+    { role: 'user', content: 'Ona czytał książkę. On czytał książkę.' },
+    { role: 'assistant', content: 'В первой фразе нужна женская форма с окончанием -ła. Попробуй ещё раз.' },
+    { role: 'user', content: 'Ona czytała książkę. On czytał książkę.' },
+  ]
+  lesson.outcome = 2
+  lesson.summary = 'Окончание исправлено после подсказки. Проверим на другом глаголе.'
+  polish.attempts = [
+    {
+      id: uid(),
+      chat: lesson.id,
+      turn: 4,
+      slot: 0,
+      date: lesson.date,
+      task: 'Формы глагола czytać',
+      skill: 'Прошедшее время · род',
+      result: 2,
+      axes: [1],
+      reason: 'Формы согласованы после подсказки об окончании.',
+      error: 'Мужская форма при ona',
+      fixed: true,
+    },
+  ]
   for (let i = 1; i < 351; i++) {
     if ((i * 71) % 17 < 5 && i > 4) continue
     for (let j = 0; j < (i % 3 === 0 ? 2 : 1); j++) {

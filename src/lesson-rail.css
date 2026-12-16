@@ -1,0 +1,156 @@
+.lesson-rail {
+  flex: 0 0 clamp(300px, 24vw, 370px);
+  min-width: 0;
+  padding: 18px 20px 30px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: #fff;
+  border-left: 1px solid var(--edge);
+  line-height: 1.5;
+  font-size: 13px;
+}
+.lesson-rail > header {
+  margin-bottom: 12px;
+}
+.rail-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 16px 0;
+}
+.rail-block + .rail-block {
+  border-top: 1px solid var(--edge);
+}
+.rail-overview {
+  border-radius: 15px;
+  padding: 15px;
+  margin-bottom: 15px;
+  background: linear-gradient(130deg, #edf2ff, #f6f7fc);
+}
+.rail-overview small {
+  color: #576582;
+}
+.rail-overview progress {
+  accent-color: var(--accent);
+  height: 9px;
+}
+.rail-time {
+  display: flex;
+  justify-content: space-between;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.rail-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.rail-step > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  height: 20px;
+  background: var(--light);
+  color: var(--accent);
+  border-radius: 50%;
+  font-size: 11px;
+}
+.rail-step[data-done='true'] > span {
+  color: #127253;
+  background: #e2f6ec;
+}
+.rail-step svg {
+  width: 13px;
+  height: 13px;
+}
+.lesson-rail .rail-block > button {
+  justify-content: flex-start;
+  text-align: left;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 5px 3px;
+  font-size: 13px;
+}
+.lesson-rail .rail-block > .rail-next {
+  background: var(--bg);
+  padding: 10px;
+}
+.rail-next:hover {
+  color: var(--accent);
+}
+.lesson-rail summary {
+  cursor: pointer;
+}
+.lesson header .rail-toggle[aria-expanded='true'] {
+  background: var(--light);
+  color: var(--accent);
+}
+.body:has(.lesson-rail) .lesson header .flex {
+  min-width: 105px;
+}
+.body:has(.lesson-rail) .composer > .row,
+.body:has(.notes) .composer > .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.body:has(.lesson-rail) .lesson,
+.body:has(.notes) .lesson {
+  padding-inline: 16px;
+}
+@media (max-width: 1160px) {
+  .workspace:has(.lesson-rail) aside {
+    width: 176px;
+    padding-inline: 8px;
+  }
+  .workspace:has(.lesson-rail) .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+  .lesson-rail {
+    flex-basis: 260px;
+    padding: 12px;
+  }
+  .body:has(.lesson-rail) .lesson header {
+    gap: 4px;
+  }
+  .body:has(.lesson-rail) .lesson header button {
+    font-size: 12px;
+    padding: 5px;
+  }
+}
+
+.rail-block .rail-jump {
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: inherit;
+}
+.messages > .user:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.lesson-rail .tutor-approach {
+  display: block;
+}
+.tutor-approach > summary {
+  font-weight: 600;
+  color: var(--accent);
+}
+.tutor-approach > * + *,
+.tutor-approach details small {
+  margin-top: 9px;
+}
+.tutor-approach select {
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tutor-approach p {
+  color: var(--ink);
+}
+.tutor-approach small {
+  white-space: pre-line;
+  color: #576582;
+}

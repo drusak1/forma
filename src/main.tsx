@@ -1,4 +1,30 @@
-import { MaterialStatus } from './Materials.tsx'
+import { ObsidianImport } from './ObsidianImport.tsx'
+import { InterviewCard, InterviewRoom } from './InterviewRoom.tsx'
+import { LabButton, Workshop } from './Workshop.tsx'
+import { FlaskConical } from 'lucide-react'
+import { Planner, ScheduleCard } from './Planner.tsx'
+import { agenda, weekFor, sessionMinutes } from './schedule.ts'
+import { UsagePanel } from './UsagePanel.tsx'
+import { LessonRail } from './LessonRail.tsx'
+import { topicDraft } from './topic.ts'
+import { LocalReminder } from './LocalReminder.tsx'
+import { TutorStyle } from './TutorStyle.tsx'
+import { Research } from './Research.tsx'
+import { Coach, ChangeStatus } from './Coach.tsx'
+import { attemptKey, nextReview, exercises, type Challenge } from './coaching.ts'
+import { modes, feedback, type Mode } from './tutor.ts'
+import './series.css'
+import { Agents } from './Agents.tsx'
+import { defaults, resolveAgent, type Settings } from './agents.ts'
+import { useObserver } from './useObserver.ts'
+import { Practice } from './Practice.tsx'
+import { Correction } from './Correction.tsx'
+import { Management } from './Management.tsx'
+import { putReading } from './readings.ts'
+import { useWeekly } from './Weekly.tsx'
+import { BookPage } from './BookPage.tsx'
+import type { PageAttachment } from './platform.ts'
+import { MaterialStatus, useReferences } from './Materials.tsx'
 import { PlanGraph } from './PlanGraph.tsx'
 import { Network } from 'lucide-react'
 import { LessonProgress } from './LessonProgress.tsx'
@@ -20,6 +46,7 @@ import {
   Search,
   Settings2,
   PanelLeft,
+  PanelRight,
   CalendarDays,
   Sun,
   ArrowUp,
@@ -57,11 +84,11 @@ import {
 } from './domain.ts'
 import { Route } from './route.tsx'
 import { Workspace } from './Workspace.tsx'
-import { VaultProfile } from './VaultProfile.tsx'
+import { VaultProfile, BackupHistory } from './VaultProfile.tsx'
 import { Library } from './Library.tsx'
 import { StudyPlan } from './StudyPlan.tsx'
 import { AnswerActions } from './AnswerActions.tsx'
-import { planRequest, stepForChat } from './plan.ts'
+import { planRequest, stepForChat, toggleCredit } from './plan.ts'
 import { action, desktop, read, save, seed, type Model } from './platform.ts'
 import { tint, Modal, Rich, Stack, Import } from './ui.tsx'
 import { Calendar, Goals, Bars } from './stats.tsx'
@@ -84,16 +111,20 @@ const nav = [
 const time = (ms: number) =>
   [Math.floor(ms / minute), Math.floor(ms / 1000) % 60].map((n) => String(n).padStart(2, '0')).join(':')
 type ModalKey =
+  | 'articles'
   | 'method'
   | 'course'
   | 'log'
   | 'search'
   | 'settings'
+  | 'correction'
   | 'finish'
   | 'rule'
+  | 'workshop'
   | 'stack'
   | 'move'
   | 'graph'
+  | 'planner'
   | 'route'
   | ''
 function App() {
@@ -113,6 +144,8 @@ function App() {
     return true
   }
   const [page, go] = useState(0),
+    [budget, setBudget] = useState(0),
+    [skipped, skip] = useState(''),
     [collapsed, collapse] = useState(false),
     [target, setTarget] = useState(''),
     [subject, setSubject] = useState(''),
@@ -122,6 +155,7 @@ function App() {
     [query, search] = useState(''),
     [now, tick] = useState(Date.now),
     [date, setDate] = useState(local(now)),
+    [planWeek, setPlanWeek] = useState(''),
     [personalNote, noteMode] = useState(false),
     [preview, previewMode] = useState(false),
     [advanced, advancedMode] = useState(false),
@@ -132,9 +166,31 @@ function App() {
     [loading, busy] = useState(''),
     [error, fail] = useState(startup?.warning || ''),
     [model, choose] = useState(read<string>('model') || ''),
-    [generator, setGenerator] = useState(''),
+    [generator, setGenerator] = useState<Model>(),
+    [agents, setAgents] = useState(() => read<Settings>('agents') || defaults),
     [models, catalog] = useState<Model[]>([])
-  const generationName = generator || `${models.find((x) => x.slug === model)?.name || model} · модель чата`
+  const generationName = resolveAgent('notebook', agents, models, model, generator).label
+  const observerName = resolveAgent('observer', agents, models, model, generator).label
+  const aiModel = desktop && !demo && online && models.length ? model : ''
+  const railKey = `forma:lessonRail:${profile}`
+  const [rail, setRail] = useState(() => {
+    const value = localStorage.getItem(railKey)
+    return value ? value === 'open' : window.innerWidth >= 1200
+  })
+  function toggleRail(open: boolean) {
+    noteMode(false)
+    setRail(open)
+    localStorage.setItem(railKey, open ? 'open' : 'closed')
+  }
+  const [lessonMode, chooseMode] = useState('theory')
+  const [bookPage, showBook] = useState<{ book: string; page: number }>()
+  const [attached, attach] = useState<PageAttachment>()
+  useEffect(() => {
+    showBook(undefined)
+    chooseMode('theory')
+    attach(undefined)
+  }, [target])
+  const observer = useObserver(db, aiModel, agents.mode, apply)
   const folderMode = !!startup?.folder && !demo
   const end = useRef<HTMLDivElement>(null),
     timer = db.timer,
@@ -144,10 +200,21 @@ function App() {
     current = db.chats.find((x) => x.id === timer?.chat)
   const running = active(db, now),
     entries = running ? [running, ...db.entries] : db.entries,
-    rec = pick(db, today, entries, page === 3 ? subject : ''),
+    scheduled = page === 0 && !timer ? agenda(db, today, entries).find((x) => x.left > 0) : undefined,
+    rec = pick(db, today, entries, page === 3 ? subject : scheduled?.course.id || ''),
     stats = s && weekStats(s, today, entries)
+  const weekly = useWeekly(
+    db,
+    now,
+    desktop && !demo && online && models.length ? model : '',
+    !loading && !modal && (page !== 4 || chat?.outcome !== undefined) && !timer,
+    busy,
+    apply,
+    setting,
+    open,
+  )
   const toggle = () => {
-    if (loading) {
+    if (loading || observer.running) {
       fail('Дождись завершения запроса или отмени его в настройках.')
       return
     }
@@ -164,7 +231,15 @@ function App() {
   function updateSubject(course: Subject, patch: Partial<Subject>) {
     return apply((d) => ({
       ...d,
-      subjects: d.subjects.map((x) => (x.id === course.id ? { ...x, ...patch } : x)),
+      subjects: d.subjects.map((x) =>
+        x.id === course.id
+          ? {
+              ...x,
+              ...patch,
+              ...(patch.note !== undefined && patch.note !== x.note ? { noteAt: Date.now() } : {}),
+            }
+          : x,
+      ),
     }))
   }
   function visit(n: number, sid = '', cid = '') {
@@ -179,6 +254,18 @@ function App() {
     noteStatus('')
     document.querySelector('main')?.scrollTo(0, 0)
   }
+  const [articleOptions, setArticleOptions] = useState<{ query?: string; id?: string; stepId?: string }>({})
+  const [graphId, setGraphId] = useState('')
+  function openGraph(id = '') {
+    setGraphId(id)
+    show('graph')
+  }
+  const [returnToGraph, rememberGraph] = useState('')
+  function readArticle(options: typeof articleOptions = {}) {
+    rememberGraph(modal === 'graph' ? options.stepId || '' : '')
+    setArticleOptions(options)
+    show('articles')
+  }
   function open(cid: string) {
     const c = ref.current.chats.find((x) => x.id === cid)
     if (c) visit(4, c.subject, c.id)
@@ -186,29 +273,82 @@ function App() {
   function course(v: Subject) {
     visit(3, v.id)
   }
-  function launch(course: Subject, due?: Due, draft = '', selected?: Step) {
-    const step = selected || (!due && !draft ? course.steps?.find((x) => !x.done) : undefined)
+  function launch(
+    course: Subject,
+    due?: Due,
+    draft = '',
+    selected?: Step,
+    challenge?: Challenge,
+    mode?: Mode,
+    plannedMinutes?: number,
+  ) {
+    const step = selected || (!challenge && !due && !draft ? course.steps?.find((x) => !x.done) : undefined)
+    challenge = challenge || step?.practice
     const c: Chat = {
       id: uid(),
       date: local(Date.now()),
       subject: course.id,
       stepId: step?.id,
-      title: due?.title || step?.title || draft.slice(0, 75) || course.goal.slice(0, 85),
+      mode,
+      challenge,
+      budget: plannedMinutes || budget || (challenge ? 30 : undefined),
+      title:
+        (challenge && exercises[challenge.kind][0]) ||
+        due?.title ||
+        step?.title ||
+        draft.slice(0, 75) ||
+        course.goal.slice(0, 85),
       draft,
       messages: [],
-      fresh: due?.fresh,
+      fresh: challenge ? true : due?.fresh,
       reviewId: due?.id,
     }
     apply((d) => start({ ...d, chats: [c, ...d.chats] }, c.id, Date.now()))
     open(c.id)
     writeHome('')
   }
-  function resume(c: Chat) {
+  function study(step: Step, explain: boolean, material?: string) {
+    if (!s || s.archived || !s.steps?.some((t) => t.id === step.id)) return
+    launch(
+      s,
+      undefined,
+      topicDraft(step, explain, material),
+      step,
+      undefined,
+      explain ? 'teacher' : 'practice',
+    )
+  }
+  function editWeek(week: string) {
+    setPlanWeek(week)
+    show('planner')
+  }
+  function startSlot(id: string, left: number) {
+    const choice = pick(db, today, entries, id)
+    if (!choice || timer || loading) return
+    const pending =
+      choice.chat ||
+      (choice.due &&
+        activeChats.find((c) => c.subject === id && c.reviewId === choice.due!.id && c.outcome === undefined))
+    const minutes = sessionMinutes(left, budget)
+    if (pending) {
+      const elapsed = Math.floor(timeReport(pending, entries).lessonSeconds / 60)
+      resume(pending, elapsed + minutes <= 240 ? elapsed + minutes : 0, true)
+    } else launch(choice.s, choice.due, '', undefined, undefined, undefined, minutes)
+  }
+  function resume(c: Chat, minutes = budget, scheduled = false) {
     if (ref.current.timer?.chat === c.id) {
       open(c.id)
       return
     }
-    apply((d) => start(d, c.id, Date.now()))
+    apply((d) =>
+      start(
+        minutes || scheduled
+          ? { ...d, chats: d.chats.map((x) => (x.id === c.id ? { ...x, budget: minutes || undefined } : x)) }
+          : d,
+        c.id,
+        Date.now(),
+      ),
+    )
     open(c.id)
   }
   function pause() {
@@ -250,7 +390,7 @@ function App() {
     }
     connected(!!result.connected)
     if (result.models) {
-      setGenerator(result.generator ? `${result.generator.name} · ${result.generator.effort}` : '')
+      setGenerator(result.generator)
       catalog(result.models)
       const m =
         result.models.find((m) => m.slug === model)?.slug || (!model ? result.models[0]?.slug : '') || ''
@@ -295,6 +435,16 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    if (!desktop || demo || online || loading) return
+    function reconnect() {
+      void action('status').then((r) => {
+        if (r.connected) void ai('models')
+      })
+    }
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  }, [online, loading, model])
+  useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [target, chat?.messages.length, loading])
   async function sync(v: Subject, write = false) {
@@ -302,6 +452,7 @@ function App() {
     const base = v.file?.base ?? null
     const r = await action('note', { id: v.id, base, text: write ? v.note : undefined })
     const current = ref.current.subjects.find((x) => x.id === v.id)!
+    if (!current) return v.note
     if (r.error) {
       noteStatus(r.error)
       if (!personalNote) fail('Папка недоступна. Используется локальный конспект.')
@@ -355,6 +506,9 @@ function App() {
       ? c.messages
       : [...c.messages, { role: 'user' as const, content: c.draft.trim(), at: Date.now() }]
     if (!retry && !updateChat(c, { messages, draft: '' })) return
+    chooseMode('theory')
+    const imagePage = !c.fresh && attached?.chat === c.id ? attached : undefined
+    attach(undefined)
     cancelled.current = false
     fail('')
     busy(c.id)
@@ -369,9 +523,12 @@ function App() {
           }
         : await action('ask', {
             model,
+            lessonMode,
+            materialChat: c.id,
+            imagePage,
             materialSubject: c.fresh ? undefined : v.id,
             materialQuery: c.title + ' ' + messages.at(-1)?.content,
-            messages: context(ref.current, { ...c, messages }, notes),
+            messages: context(ref.current, { ...c, messages }, notes, Date.now(), desktop),
           })
       if (cancelled.current) return
       if (!reply.answer) return fail(reply.error || 'Не удалось получить ответ. Сообщение сохранено.')
@@ -382,7 +539,11 @@ function App() {
       apply((d) => {
         const live = d.chats.find((x) => x.id === c.id)
         if (!live || live.messages.length !== messages.length) return d
-        return recordProgress(d, { ...live, messages: [...messages, message] }, raw, at)
+        return observer.queue(
+          recordProgress(d, { ...live, messages: [...messages, message] }, raw, at),
+          live.id,
+          raw,
+        )
       })
     } catch {
       fail('Запрос прерван. Сообщение сохранено.')
@@ -408,7 +569,7 @@ function App() {
       const next = recordProgress(ref.current, live, raw, Date.now())
       if (next.chats.find((x) => x.id === c.id)?.progress === live.progress)
         return fail('Оценка не получена. Можно повторить запрос или выбрать «Завершить».')
-      apply(() => next)
+      apply(() => observer.queue(next, c.id, raw))
     } finally {
       busy('')
     }
@@ -417,13 +578,17 @@ function App() {
     show('settings')
   }
   const label = page < 3 ? nav[page][0] : s?.name
-  const recent = db.chats.slice(0, 6)
-  const isLesson = page === 4 && chat && s
+  const visible = db.subjects.filter((v) => !v.archived)
+  const activeChats = db.chats.filter((c) => !c.archived && visible.some((v) => v.id === c.subject))
+  const recent = activeChats.slice(0, 6)
+  const interview = page === 4 && chat?.interview && s
+  const isLesson = page === 4 && chat && !chat.interview && s
+  const interviewProps = { db, apply, open, model: aiModel, blocked: !!loading || !!observer.running }
   const aside = (
     <aside>
       <div className="brand">
         <img src="./mark.svg" />
-        Forma
+        Forma <small>0.9 Stable</small>
         <button className="icon" title="Свернуть меню" onClick={() => collapse(true)}>
           <PanelLeft />
         </button>
@@ -459,13 +624,27 @@ function App() {
         </button>
       </div>
       <nav>
-        {db.subjects.map((v, i) => (
+        {visible.map((v, i) => (
           <button key={v.id} className={s === v ? 'on' : ''} onClick={() => course(v)}>
             <i className="dot" style={{ background: tint(i) }} />
             <span className="clip">{v.name}</span>
           </button>
         ))}
       </nav>
+      {db.subjects.some((v) => v.archived) && (
+        <details className="archived">
+          <summary>Архив предметов</summary>
+          <nav>
+            {db.subjects
+              .filter((v) => v.archived)
+              .map((v) => (
+                <button key={v.id} onClick={() => course(v)}>
+                  {v.name}
+                </button>
+              ))}
+          </nav>
+        </details>
+      )}
       {!!recent.length && (
         <>
           <div className="sidehead">Недавние занятия</div>
@@ -494,40 +673,87 @@ function App() {
       </button>
     </aside>
   )
-  const recommend = rec && (
-    <section className="hero">
-      <div className="meta">
-        <span>
-          <i className="dot" style={{ background: tint(db.subjects.indexOf(rec.s)) }} />
-          {rec.s.name}
-        </span>
-        <Clock3 />
-        {rec.stats.left || rec.stats.goal.minutes || 45} мин
-      </div>
-      <h2>{rec.title}</h2>
-      <p>{rec.reason}</p>
-      <div className="row">
-        <button
-          className="primary"
-          onClick={() => {
-            const pending =
-              rec.chat ||
-              (rec.due && db.chats.find((c) => c.reviewId === rec.due!.id && c.outcome === undefined))
-            if (pending) resume(pending)
-            else launch(rec.s, rec.due)
-          }}
-        >
-          <Play size={16} fill="currentColor" />
-          {rec.chat ? 'Продолжить' : 'Начать занятие'}
-        </button>
-        {rec.chat && (
-          <button className="subtle" onClick={() => launch(rec.s)}>
-            Новое занятие
-          </button>
-        )}
-      </div>
-    </section>
-  )
+  const candidate =
+    (page === 0 || page === 3) && !rec?.due && !rec?.chat
+      ? nextReview(
+          db,
+          today,
+          scheduled ? sessionMinutes(scheduled.left, budget) : budget || 30,
+          page === 3 ? subject : scheduled?.course.id || '',
+        )
+      : undefined
+  const focus = candidate && candidate.key !== skipped ? candidate : undefined
+  const mentor = focus && db.subjects.find((v) => v.id === focus.subject)
+  const saveCoaching = (v: Subject) =>
+    updateSubject(v, { steps: v.steps, change: v.change, dismissed: v.dismissed })
+  const recommend =
+    focus && mentor ? (
+      <Coach
+        key={focus.key + focus.kind}
+        r={focus}
+        s={mentor}
+        open={open}
+        start={(q) =>
+          launch(
+            mentor,
+            undefined,
+            '',
+            undefined,
+            q,
+            undefined,
+            scheduled ? Math.min(focus.minutes, sessionMinutes(scheduled.left, budget)) : undefined,
+          )
+        }
+        change={saveCoaching}
+        skip={() => skip(focus.key)}
+      />
+    ) : (
+      rec && (
+        <section className="hero">
+          <div className="meta">
+            <span>
+              <i className="dot" style={{ background: tint(db.subjects.indexOf(rec.s)) }} />
+              {rec.s.name}
+            </span>
+            <Clock3 />
+            {scheduled
+              ? sessionMinutes(scheduled.left, budget)
+              : budget || rec.chat?.budget || rec.stats.left || rec.stats.goal.minutes || 45}{' '}
+            мин
+          </div>
+          <h2>{rec.title}</h2>
+          <p>
+            {scheduled
+              ? 'По расписанию · '
+              : page === 0 && !timer && weekFor(db, today)
+                ? 'Вне расписания · '
+                : ''}
+            {rec.reason}
+          </p>
+          <div className="row">
+            <button
+              className="primary"
+              onClick={() => {
+                if (scheduled) return startSlot(scheduled.course.id, scheduled.left)
+                const pending =
+                  rec.chat ||
+                  (rec.due && activeChats.find((c) => c.reviewId === rec.due!.id && c.outcome === undefined))
+                if (pending) resume(pending)
+                else launch(rec.s, rec.due)
+              }}
+            >
+              <Play size={16} fill="currentColor" />
+              {rec.chat ? 'Продолжить' : 'Начать занятие'}
+            </button>
+            {rec.chat && (
+              <button className="subtle" onClick={() => launch(rec.s)}>
+                Новое занятие
+              </button>
+            )}
+          </div>
+        </section>
+      )
+    )
   const tutorBox = rec && (
     <form
       className="ask"
@@ -591,10 +817,48 @@ function App() {
           </button>
         )}
       </header>
+      {desktop && !demo && <LocalReminder today={today} subjects={visible} open={course} />}
       {rec ? (
         <>
+          <div className="session-length row">
+            <b>Есть время</b>
+            {[15, 30, 60, 0].map((n) => (
+              <button
+                key={n}
+                aria-pressed={budget === n}
+                onClick={() => {
+                  setBudget(n)
+                  skip('')
+                }}
+              >
+                {n ? `${n} мин` : 'По плану'}
+              </button>
+            ))}
+            {skipped && (
+              <button className="link" onClick={() => skip('')}>
+                Вернуть совет
+              </button>
+            )}
+          </div>
           {recommend}
-          {tutorBox}
+          {visible.map((v) => (
+            <ChangeStatus key={'change' + v.id} s={v} db={db} change={saveCoaching} />
+          ))}
+          {!focus && tutorBox}
+          <ScheduleCard
+            db={db}
+            today={today}
+            entries={entries}
+            edit={editWeek}
+            start={startSlot}
+            budget={budget}
+            blocked={!!timer || !!loading}
+            calendar={() => {
+              setDate(today)
+              visit(1)
+            }}
+          />
+          {desktop && !demo && weekly}
           <div className="duo">
             <section className="card">
               <header>
@@ -603,7 +867,7 @@ function App() {
                   <Plus />
                 </button>
               </header>
-              <Goals subjects={db.subjects} entries={entries} day={today} open={course} />
+              <Goals subjects={visible} entries={entries} day={today} open={course} />
             </section>
             <section className="card">
               <header>
@@ -649,7 +913,7 @@ function App() {
               <SlidersHorizontal />
             </button>
             {!!v.steps?.length && (
-              <button className="primary" onClick={() => show('graph')}>
+              <button className="primary" onClick={() => openGraph()}>
                 <Network />
                 Граф обучения
               </button>
@@ -674,20 +938,81 @@ function App() {
             </button>
           </div>
         </header>
-        {recommend}
-        {tutorBox}
+        {v.archived ? (
+          <section className="card row">
+            <b className="flex">Предмет в архиве</b>
+            <button className="outline" onClick={() => updateSubject(v, { archived: false })}>
+              Вернуть из архива
+            </button>
+          </section>
+        ) : (
+          <>
+            {recommend}
+            <InterviewCard key={'mock-' + v.id} {...interviewProps} subject={v} />
+            {!focus && tutorBox}
+          </>
+        )}
+        {desktop && !demo && !v.archived && (
+          <Practice
+            key={'practice-' + v.id}
+            s={v}
+            db={db}
+            repeat={(q) => launch(v, undefined, '', undefined, q)}
+            observer={observer}
+            model={aiModel}
+            blocked={!!loading}
+            apply={apply}
+            open={open}
+            settings={setting}
+            rules={() => show('rule')}
+          />
+        )}
+        <ChangeStatus db={db} s={v} change={saveCoaching} />
+        <div className="row tutor-mode">
+          {desktop && !demo && !v.archived && (
+            <ObsidianImport key={'import-' + v.id} subject={v} settings={() => editCourse(true)} />
+          )}
+          {desktop && !demo && (
+            <button className="outline" onClick={() => readArticle()}>
+              <BookOpen />
+              Статьи{v.articles?.length ? ` · ${v.articles.length}` : ''}
+            </button>
+          )}
+          {!!v.articles?.length && (
+            <button className="link flex clip" onClick={() => readArticle({ id: v.articles![0].id })}>
+              Читать · {v.articles[0].title.slice(0, 45)}
+            </button>
+          )}
+          <label>
+            Формат по умолчанию
+            <select
+              value={v.mode || 'auto'}
+              onChange={(e) => updateSubject(v, { mode: e.target.value as Mode })}
+            >
+              {Object.entries(modes).map(([k, name]) => (
+                <option key={k} value={k}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <TutorStyle value={v.style || {}} update={(style) => updateSubject(v, { style })} />
         {desktop && !demo && <MaterialStatus subject={v} edit={() => editCourse(true)} />}
         {desktop && !demo && library(v)}
         <StudyPlan
-          key={v.id}
+          files={desktop && !demo}
+          key={'plan-' + v.id}
           subject={v}
-          chats={db.chats}
+          chats={activeChats}
           edit={() => {
             show('route')
           }}
           start={(step, pending) => (pending ? resume(pending) : launch(v, undefined, '', step))}
           toggle={(step) =>
-            updateSubject(v, { steps: v.steps?.map((x) => (x.id === step.id ? { ...x, done: !x.done } : x)) })
+            updateSubject(v, {
+              steps: v.steps?.map((x) => (x.id === step.id ? toggleCredit(x) : x)),
+            })
           }
         />
         {stats && (
@@ -719,7 +1044,7 @@ function App() {
                 <button
                   className="link"
                   onClick={() => {
-                    const pending = db.chats.find((x) => x.reviewId === d.id && x.outcome === undefined)
+                    const pending = activeChats.find((x) => x.reviewId === d.id && x.outcome === undefined)
                     if (pending) resume(pending)
                     else launch(v, d)
                   }}
@@ -755,39 +1080,34 @@ function App() {
               Новое занятие
             </button>
           </header>
-          {db.chats
-            .filter((c) => c.subject === v.id)
-            .map((c) => (
-              <button key={c.id} className="listitem" onClick={() => open(c.id)}>
-                <div className="flex left clip">
-                  <b>{c.title}</b>
-                  <small>
-                    {dateText(c.date)} · {c.outcome === undefined ? 'Не завершено' : outcomes[c.outcome]}{' '}
-                    {c.summary ? ' · ' + c.summary : ''}
-                  </small>
-                </div>
-                <ChevronRight />
-              </button>
-            ))}
+          <Management
+            key={v.id}
+            db={db}
+            s={v}
+            open={open}
+            apply={apply}
+            blocked={!!timer || !!loading || !!observer.running}
+            home={() => visit(0)}
+          />
         </section>
       </div>
     )
   }
-  function archive(v: Subject, title: string, body: string) {
-    const item = ref.current.subjects.find((x) => x.id === v.id)!
-    const exists = item.readings?.find((r) => r.kind === 'lesson' && r.body === body)
-    if (exists) return exists.id
-    const reading = { id: uid(), kind: 'lesson' as const, at: Date.now(), title, body }
-    return updateSubject(item, { readings: [reading, ...(item.readings || [])] }) ? reading.id : ''
+  function archive(v: Subject, title: string, body: string, source?: Chat, revision?: string) {
+    const item = ref.current.subjects.find((x) => x.id === v.id)
+    if (!item || body.length > 180000) return ''
+    const { id, readings } = putReading(item, 'lesson', title, body, source, revision)
+    return updateSubject(item, { readings }) ? id : ''
   }
   function library(v: Subject, compact = false) {
     return (
       <Library
-        key={v.id}
+        key={'library-' + v.id}
         subject={v}
         compact={compact}
+        change={(r) => updateSubject(v, { readings: v.readings?.map((x) => (x.id === r.id ? r : x)) })}
         options={{
-          archive: (title, body) => archive(v, title, body),
+          archive: (title, body, id) => archive(v, title, body, undefined, id),
           model: online && models.length ? model : '',
           blocked: !!loading,
           generationName,
@@ -796,16 +1116,51 @@ function App() {
       />
     )
   }
+  const references = useReferences(
+    !demo && desktop ? chat : undefined,
+    (book, page) => showBook({ book, page }),
+    (id, section) => {
+      const a = s?.articles?.find((v) => v.id === id)
+      if (!s || !a || !a.sections[section]) return fail('Материал удалён или изменился.')
+      if (
+        updateSubject(s, { articles: s.articles?.map((v) => (v.id === id ? { ...v, index: section } : v)) })
+      )
+        readArticle({ id })
+    },
+  )
   const report = chat && timeReport(chat, entries)
   const lesson = isLesson && (
     <div className="lesson">
+      {bookPage && !chat.fresh && (
+        <BookPage
+          subject={s.id}
+          chat={chat.id}
+          initial={bookPage}
+          attach={chat.outcome === undefined && !loading ? attach : undefined}
+          close={() => showBook(undefined)}
+        />
+      )}
       <header>
         <div className="flex clip">
           <h2 className="clip">{chat.title}</h2>
           <small>
             {chat.date} · {duration(entries.filter((e) => e.chat === chat.id).reduce((a, e) => a + e.ms, 0))}
+            {chat.budget ? ` из ${chat.budget} мин` : null}
           </small>
         </div>
+        <button
+          className="icon rail-toggle"
+          title="Обзор занятия"
+          aria-expanded={!personalNote && rail}
+          onClick={() => toggleRail(personalNote || !rail)}
+        >
+          <PanelRight />
+        </button>
+        {!chat.fresh && !['exam', 'interview'].includes(chat.mode || s.mode || '') && (
+          <button className="icon" title="Лаборатория" onClick={() => show('workshop')}>
+            <FlaskConical />
+          </button>
+        )}
         <button className="icon" title="Стек рекурсии" onClick={() => show('stack')}>
           <Layers />
         </button>
@@ -847,11 +1202,22 @@ function App() {
               <img src="./mark.svg" />
               <h2>{chat.fresh ? 'Реши с чистого листа' : 'Как начнём?'}</h2>
               <p>{chat.title}</p>
+              {chat.challenge && (
+                <button
+                  className="primary"
+                  disabled={!!loading}
+                  onClick={() => send({ ...chat, draft: 'Дай задание без подсказок.' }, s)}
+                >
+                  Получить задание
+                </button>
+              )}
               {chat.outcome === undefined && (
                 <div className="row">
-                  {(chat.fresh
-                    ? ['Проверь моё решение', 'Я застрял']
-                    : ['Что у нас на сегодня?', 'Объясни с нуля', 'Сразу к практике']
+                  {(chat.challenge
+                    ? ['Дай задание без подсказок', 'Я застрял']
+                    : chat.fresh
+                      ? ['Проверь моё решение', 'Я застрял']
+                      : ['Что у нас на сегодня?', 'Объясни с нуля', 'Сразу к практике']
                   ).map((t) => (
                     <button className="outline" key={t} onClick={() => updateChat(chat, { draft: t })}>
                       {t}
@@ -862,10 +1228,47 @@ function App() {
             </div>
           )}
           {chat.messages.map((m, i) => (
-            <div className={m.role} key={i}>
+            <div className={m.role} key={i} id={`lesson-turn-${i + 1}`} tabIndex={-1}>
               {m.role === 'assistant' ? (
                 <>
                   <Rich text={m.content} />
+                  {references(i + 1)}
+                  {!chat.fresh && !['exam', 'interview'].includes(chat.mode || s.mode || '') && (
+                    <LabButton label="Практика по ответу" topic={chat.title} source={m.content} />
+                  )}
+                  {desktop && !demo && (
+                    <button
+                      className="link"
+                      onClick={() =>
+                        readArticle({
+                          query: (window.getSelection()?.toString() || m.content).trim().slice(0, 250),
+                          stepId: chat.stepId,
+                        })
+                      }
+                    >
+                      Откуда это следует?
+                    </button>
+                  )}
+                  {chat.outcome === undefined && i === chat.messages.length - 1 && (
+                    <details className="feedback">
+                      <summary>Объяснить иначе</summary>
+                      {feedback.map((item) => (
+                        <button
+                          key={item}
+                          onClick={() =>
+                            updateChat(chat, {
+                              draft: [chat.draft, item].filter(Boolean).join('\n').slice(0, 30000),
+                            })
+                          }
+                        >
+                          {item}
+                        </button>
+                      ))}
+                      <small>
+                        Выбор добавится в черновик. Постоянные правила меняются только с твоего согласия.
+                      </small>
+                    </details>
+                  )}
                   {m.task && (
                     <small className="task-time">
                       <Clock3 />
@@ -887,7 +1290,7 @@ function App() {
                     generationName={generationName}
                     blocked={!!loading}
                     settings={setting}
-                    archive={(title, body) => archive(s, title, body)}
+                    archive={(title, body) => archive(s, title, body, chat)}
                     saveNote={(fragment) => {
                       const v = ref.current.subjects.find((x) => x.id === s.id)!
                       if (
@@ -921,6 +1324,18 @@ function App() {
               <h2>{chat.auto ? 'Занятие завершено тьютором' : 'Итог занятия'}</h2>
               <b>{outcomes[chat.outcome]}</b>
               <p>{chat.summary}</p>
+              {chat.observation && (
+                <small>
+                  {observer.pending(chat)
+                    ? 'Анализирую практику…'
+                    : chat.observation.status === 'ready'
+                      ? 'Практика обновлена в предмете.'
+                      : 'Анализ можно повторить в «Практике».'}
+                </small>
+              )}
+              <button className="link" disabled={!!loading} onClick={() => show('correction')}>
+                Исправить оценку
+              </button>
               {chat.auto && (
                 <div className="auto-outcome">
                   <small>
@@ -962,6 +1377,11 @@ function App() {
       </div>
       {chat.outcome === undefined && (
         <div className="composer">
+          {!chat.fresh && attached?.chat === chat.id && (
+            <button className="link" onClick={() => attach(undefined)}>
+              {attached.title} · стр. {attached.page} · убрать ×
+            </button>
+          )}
           <textarea
             aria-label="Сообщение"
             maxLength={30000}
@@ -976,6 +1396,43 @@ function App() {
             }}
           />
           <div className="row">
+            <select
+              className="mode-picker"
+              aria-label="Режим занятия"
+              value={chat.mode || ''}
+              onChange={(e) => updateChat(chat, { mode: (e.target.value || undefined) as Mode | undefined })}
+            >
+              <option value="">Предмет · {modes[s.mode || 'auto']}</option>
+              {Object.entries(modes).map(([k, name]) => (
+                <option key={k} value={k}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {!chat.fresh && desktop && !demo && (
+              <select
+                className="lesson-mode"
+                aria-label="Материалы для вопроса"
+                disabled={!!loading}
+                value={lessonMode}
+                onChange={(e) => chooseMode(e.target.value)}
+              >
+                <option value="theory">Теория урока</option>
+                {chat.stepId && <option value="practice">Условия задач · разово</option>}
+                {chat.stepId && <option value="solution">Сверить решение · разово</option>}
+                <option value="books">Поиск в книгах · разово</option>
+              </select>
+            )}
+            {!chat.fresh && desktop && !demo && (
+              <button
+                className="link"
+                disabled={!!loading}
+                onClick={() => showBook({ book: '', page: 1 })}
+                title="Приложить страницу учебника"
+              >
+                PDF
+              </button>
+            )}
             <Import
               add={(t) => {
                 if (t.length + chat.draft.length > 30000) return alert('Ограничение: 30 000 знаков.')
@@ -1100,9 +1557,9 @@ function App() {
       <div>
         <h3>ChatGPT · подписка</h3>
         <p>
-          При отправке вопроса в OpenAI уйдут контекст этого предмета, итоги последних занятий (или фрагменты
-          переписки), материалы и начало конспекта. На повторе с нуля — без конспекта и истории. Доступ к чату
-          ChatGPT не нужен.
+          При отправке вопроса в OpenAI уйдут контекст этого предмета, итоги занятий по теме (или фрагменты
+          переписки) и выбранные материалы. На повторе с нуля — без конспекта и истории. Доступ к чату ChatGPT
+          не нужен.
         </p>
       </div>
       {demo ? (
@@ -1130,7 +1587,31 @@ function App() {
               </select>
             </label>
           )}
-          {!!models.length && <small>HTML-конспекты и итоги: {generationName}</small>}
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={!db.coachOff}
+              onChange={(e) => apply((d) => ({ ...d, coachOff: !e.target.checked }))}
+            />
+            Предлагать адаптивные повторения
+          </label>
+          <UsagePanel />
+          <Agents
+            models={models}
+            model={model}
+            sol={generator}
+            value={agents}
+            disabled={!!loading || !!observer.running}
+            change={(v) => {
+              save('agents', v)
+              setAgents(v)
+            }}
+          />
+          {observer.running && (
+            <button className="link" onClick={() => action('cancel-observer')}>
+              Остановить анализ практики
+            </button>
+          )}
           {loading ? (
             <button className="outline" onClick={() => action('cancel')}>
               Отменить запрос
@@ -1160,7 +1641,7 @@ function App() {
           </div>
           <button
             className="outline"
-            disabled={!!timer || !!loading}
+            disabled={!!timer || !!loading || !!observer.running}
             onClick={async () => {
               const r = await action('workspace', { op: 'change' })
               if (r.error) fail(r.error)
@@ -1171,7 +1652,10 @@ function App() {
           {(timer || loading) && (
             <small>Поставь занятие на паузу и дождись ответа преподавателя, чтобы сменить папку.</small>
           )}
-          {folderMode && folder && <VaultProfile key={folder} blocked={!!timer || !!loading} />}
+          <BackupHistory blocked={!!timer || !!loading || !!observer.running} />
+          {folderMode && folder && (
+            <VaultProfile key={folder} blocked={!!timer || !!loading || !!observer.running} />
+          )}
         </>
       ) : (
         <p>Подключение доступно в приложении для Mac.</p>
@@ -1258,12 +1742,28 @@ function App() {
               lesson
             ) : (
               <div className="content">
-                {page === 0 ? (
+                {interview && chat && s ? (
+                  <InterviewRoom
+                    key={chat.id}
+                    {...interviewProps}
+                    subject={s}
+                    chat={chat}
+                    entries={entries}
+                    busy={busy}
+                    loading={loading}
+                    settings={setting}
+                    demo={demo}
+                    back={() => course(s)}
+                    fail={fail}
+                  />
+                ) : page === 0 ? (
                   main
                 ) : page === 3 && s ? (
                   subjectPage(s)
                 ) : (
                   <Calendar
+                    schedule={weekFor(db, date)}
+                    editWeek={editWeek}
                     map={page === 2}
                     subjects={db.subjects}
                     entries={entries}
@@ -1279,8 +1779,48 @@ function App() {
             )}
           </main>
           {notebook}
+          {isLesson && report && !personalNote && rail && (
+            <LessonRail
+              key={chat.id}
+              db={db}
+              subject={s}
+              chat={chat}
+              report={report}
+              files={desktop && !demo}
+              graph={openGraph}
+              article={readArticle}
+              notebook={() => noteMode(true)}
+              now={now}
+              rules={() => show('rule')}
+              style={(style) => updateSubject(s, { style })}
+              close={() => toggleRail(false)}
+            />
+          )}
         </div>
       </div>
+      {modal === 'articles' && s && (
+        <Research
+          s={s}
+          initial={articleOptions}
+          practice={s.archived ? undefined : (step, text) => study(step, false, text)}
+          model={aiModel}
+          blocked={!!loading}
+          save={(articles) => updateSubject(s, { articles })}
+          settings={setting}
+          close={returnToGraph ? () => openGraph(returnToGraph) : close}
+        />
+      )}
+      {modal === 'planner' && (
+        <Planner
+          key={planWeek}
+          db={db}
+          today={today}
+          week={planWeek}
+          entries={entries}
+          close={close}
+          apply={apply}
+        />
+      )}
       {modal === 'settings' && dialog('Настройки', settings)}
       {modal === 'course' && (
         <Course
@@ -1289,7 +1829,7 @@ function App() {
           close={close}
           today={today}
           submit={(v) => {
-            if (editing) updateSubject(v, v)
+            if (editing) updateSubject(v, { name: v.name, goal: v.goal, source: v.source, plans: v.plans })
             else apply((d) => ({ ...d, subjects: [...d.subjects, v] }))
             course(v)
           }}
@@ -1314,9 +1854,21 @@ function App() {
           }}
         />
       )}
+      {modal === 'correction' && chat && s && (
+        <Correction
+          chat={chat}
+          subject={s}
+          entries={db.entries}
+          model={!demo && online && models.length ? model : ''}
+          close={close}
+          save={(outcome, summary) => {
+            if (updateChat(chat, { outcome, summary })) close()
+          }}
+        />
+      )}
       {modal === 'finish' && chat && s && (
         <Finish
-          generationName={generationName}
+          generationName={observerName}
           close={close}
           today={today}
           chat={chat}
@@ -1325,14 +1877,39 @@ function App() {
           entries={db.entries}
           model={!demo && online && models.length && !loading ? model : ''}
           submit={(c, due, completed, note, next) => {
-            if (apply((d) => saveReview(d, c, due, completed, note, next))) visit(3, c.subject)
+            if (apply((d) => observer.queue(saveReview(d, c, due, completed, note, next), c.id)))
+              visit(3, c.subject)
           }}
         />
       )}
       {modal === 'graph' && s?.steps?.length ? (
         <PlanGraph
+          db={db}
+          openChat={open}
+          files={desktop && !demo}
+          readArticle={desktop && !demo ? readArticle : undefined}
           subject={s}
-          chats={db.chats}
+          initialId={graphId}
+          study={study}
+          review={(d) => {
+            const pending = activeChats.find(
+              (c) => c.subject === s.id && c.reviewId === d.id && c.outcome === undefined,
+            )
+            if (pending) resume(pending)
+            else launch(s, d)
+          }}
+          retry={(a) => {
+            const key = attemptKey(a)
+            const pending = activeChats.find(
+              (c) =>
+                c.subject === s.id &&
+                c.challenge?.key === key &&
+                c.challenge.kind === 'redo' &&
+                c.outcome === undefined,
+            )
+            if (pending) resume(pending)
+            else launch(s, undefined, '', undefined, { key, task: a.task, skill: a.skill, kind: 'redo' })
+          }}
           close={close}
           start={(step, pending) => (pending ? resume(pending) : launch(s, undefined, '', step))}
           save={(steps) => updateSubject(s, { steps })}
@@ -1345,20 +1922,19 @@ function App() {
           demo={demo}
           settings={setting}
           save={(steps) => {
-            updateSubject(s, { steps })
-            close()
+            if (updateSubject(s, { steps })) close()
           }}
           generate={
             !demo && online && model && models.length
-              ? async (steps, focus) => {
+              ? async (steps, focus, linksOnly) => {
                   if (loading) return { error: 'Дождись завершения текущего запроса.' }
                   busy('plan')
                   try {
                     return await action('ask', {
                       model,
-                      materialSubject: s.id,
-                      materialQuery: s.goal + ' ' + focus,
-                      messages: planRequest(ref.current, s, steps, today, focus),
+                      purpose: 'plan',
+                      ...(!linksOnly ? { materialSubject: s.id, materialQuery: s.goal + ' ' + focus } : {}),
+                      messages: planRequest(ref.current, s, steps, today, focus, linksOnly),
                     })
                   } finally {
                     busy('')
@@ -1368,6 +1944,7 @@ function App() {
           }
         />
       )}
+      {modal === 'workshop' && isLesson && <Workshop topic={chat.title} close={close} />}
       {modal === 'stack' && dialog('Стек рекурсии', <Stack />)}
       {modal === 'move' &&
         move &&
@@ -1405,6 +1982,7 @@ function App() {
                   try {
                     return await action('ask', {
                       model,
+                      purpose: 'plan',
                       materialSubject: s.id,
                       materialQuery: s.goal,
                       messages: methodRequest(ref.current, s),
@@ -1462,7 +2040,7 @@ function App() {
             />
             <div>
               {db.subjects
-                .filter((v) => found(v.name, v.note, v.goal))
+                .filter((v) => !v.archived && found(v.name, v.note, v.goal))
                 .map((v) => (
                   <button
                     key={v.id}
@@ -1477,7 +2055,7 @@ function App() {
                     {v.name} · Конспект
                   </button>
                 ))}
-              {db.chats
+              {activeChats
                 .filter((c) =>
                   found(
                     c.title,

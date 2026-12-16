@@ -70,3 +70,50 @@ export function VaultProfile({ blocked }: { blocked: boolean }) {
     </section>
   )
 }
+export function BackupHistory({ blocked }: { blocked: boolean }) {
+  const [history, set] = useState<Reply>({}),
+    [error, fail] = useState('')
+  useEffect(() => {
+    void action('backup', { op: 'history' }).then(set)
+  }, [])
+  async function restore(at: number, key?: string) {
+    if (
+      !confirm(
+        'Заменить профиль версией от ' +
+          new Date(at).toLocaleString('ru-RU') +
+          '? Текущий останется для отмены. Папка Obsidian отключится, файлы не изменятся.',
+      )
+    )
+      return
+    const r = await action('backup', { op: key ? 'recover' : 'undo', at, key })
+    if (r.error) fail(r.error)
+  }
+  return (
+    <details>
+      <summary>Резервные копии на этом Mac</summary>
+      <small>
+        До 10 версий · раз в сутки при сохранении и перед удалением. Восстановление переключит Forma на
+        локальное хранение.
+      </small>
+      {history.undo && (
+        <button className="link" disabled={blocked} onClick={() => restore(history.undo!)}>
+          Отменить восстановление
+        </button>
+      )}
+      {history.versions?.map((v) => (
+        <div className="row" key={v.key}>
+          <div className="flex">
+            {new Date(v.at).toLocaleString('ru-RU')}
+            <small>
+              {v.subjects.join(' · ')} · чатов: {v.chats}
+            </small>
+          </div>
+          <button className="link" disabled={blocked} onClick={() => restore(v.at, v.key)}>
+            Восстановить
+          </button>
+        </div>
+      ))}
+      {error && <small role="alert">{error}</small>}
+    </details>
+  )
+}

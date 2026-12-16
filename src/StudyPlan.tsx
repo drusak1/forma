@@ -1,3 +1,4 @@
+import { LessonFiles } from './LessonFiles.tsx'
 import { useState } from 'react'
 import { Check, ChevronDown, Play, Plus, RotateCcw } from 'lucide-react'
 import type { Chat, Step, Subject } from './domain.ts'
@@ -5,12 +6,14 @@ import { routeStats, stepForChat } from './plan.ts'
 
 export function StudyPlan({
   subject,
+  files,
   chats,
   edit,
   start,
   toggle,
 }: {
   subject: Subject
+  files?: boolean
   chats: Chat[]
   edit: () => void
   start: (step: Step, pending?: Chat) => void
@@ -89,6 +92,7 @@ export function StudyPlan({
                     </small>
                     <b>{step.title}</b>
                   </div>
+                  {files && <LessonFiles id={subject.id} step={step} />}
                   <button className="link" onClick={() => start(step, pending)}>
                     {pending ? (
                       <>

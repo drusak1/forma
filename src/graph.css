@@ -161,72 +161,98 @@ dialog.graph-view[open] {
 .graph-topic:focus-visible {
   outline: 3px dashed var(--accent);
 }
-.graph-view footer {
-  justify-content: stretch;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-  color: var(--ink);
-  font-size: 14px;
-  padding: 17px 22px;
-  border-top: 1px solid var(--edge);
-  display: grid;
-  gap: 13px;
-}
-.graph-details,
-.graph-relatives {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.graph-details .flex {
-  max-height: 112px;
+.topic-panel,
+.graph-editor {
+  width: clamp(320px, 30vw, 410px);
+  border-left: 1px solid var(--edge);
+  background: white;
+  padding: 18px 20px;
   overflow: auto;
+  overflow-wrap: anywhere;
   user-select: text;
+  font-size: 14px;
 }
-.graph-details h3 {
-  margin-top: 4px;
+.topic-panel > div + div {
+  border-top: 1px solid var(--edge);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.topic-panel h3 {
+  font-size: 18px;
   line-height: 1.35;
-  font-size: 15px;
+  margin: 5px 0 10px;
 }
-.graph-details strong {
+.topic-panel strong,
+.route-label {
   color: var(--accent);
 }
-.graph-relatives {
-  gap: 6px;
-  overflow: auto;
-  white-space: nowrap;
+.topic-panel p {
+  font-size: 13px;
+  margin: 6px 0;
+  line-height: 1.5;
+  white-space: pre-line;
 }
-.graph-relatives small {
-  margin-right: 5px;
+.topic-panel > div > header {
+  margin: 0 0 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
-.graph-relatives button {
-  padding: 6px 10px;
-  font-size: 12px;
-  border-radius: 20px;
-  color: #3556b8;
-  background: #eff3ff;
-  max-width: 300px;
+.topic-panel button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  text-align: left;
+}
+.topic-panel .link {
+  padding: 5px 0;
+}
+.topic-panel .topic-actions {
+  display: grid;
+  gap: 8px;
+}
+.topic-actions .row {
+  justify-content: space-between;
+}
+.topic-panel .topic-relative {
+  background: #f5f7ff;
+  width: 100%;
   display: block;
-  flex-shrink: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 10px 12px;
+  color: #3452bb;
+  margin: 6px 0;
+  border-radius: 10px;
 }
-.graph-relatives button:hover {
-  background: #dce5ff;
+.topic-panel .topic-relative:hover {
+  background: #ebefff;
+}
+.topic-relative small {
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.topic-history small,
+.topic-panel small {
+  display: block;
+  line-height: 1.45;
+}
+.topic-panel details,
+.topic-history details {
+  margin: 8px 0;
+}
+.topic-panel summary,
+.topic-history summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.topic-reading {
+  border-radius: 10px;
+  background: #effbf7;
+  padding: 6px 10px;
 }
 .graph-editor {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 355px;
-  background: #fff;
-  box-shadow: -4px 0 15px #1c366613;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 15px 20px;
-  overflow: auto;
 }
 .graph-editor header {
   margin: 0;
@@ -240,4 +266,32 @@ dialog.graph-view[open] {
   padding: 8px 0;
   font-size: 13px;
   cursor: pointer;
+}
+.search-strip {
+  display: flex;
+  gap: 4px;
+}
+.search-strip div {
+  flex: 1;
+  background: #eef2ff;
+  text-align: center;
+  padding: 10px 0;
+  border-radius: 10px;
+}
+.search-strip .mid {
+  background: #3153e7;
+  color: white;
+}
+.search-strip .mid small {
+  color: white;
+}
+.search-strip .excluded {
+  opacity: 0.45;
+}
+.topic-lab .plot {
+  width: 100%;
+  height: auto;
+}
+.topic-lab pre {
+  overflow: auto;
 }

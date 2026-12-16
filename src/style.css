@@ -1474,3 +1474,177 @@ main.chat {
   color: var(--accent);
   text-align: left;
 }
+.weekly {
+  display: grid;
+  gap: 12px;
+  background: linear-gradient(125deg, #f3f6ff, var(--paper) 50%);
+  border-color: #dde4ff;
+}
+.weekly header svg,
+.shelf-label {
+  color: var(--accent);
+}
+.weekly .row {
+  flex-wrap: wrap;
+}
+.weekly select {
+  width: auto;
+  max-width: 60%;
+}
+.weekly .rich {
+  max-height: 300px;
+  overflow: auto;
+  line-height: 1.55;
+}
+.weekly .rich p {
+  color: var(--ink);
+}
+.shelf-label {
+  margin-top: 12px;
+  font-weight: 600;
+}
+.references {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.references details {
+  padding: 7px 12px;
+  border-left: 2px solid var(--light);
+}
+.references p {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+.archived {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.library .reading-item .listitem {
+  min-width: 0;
+  flex: 1;
+}
+.library .reading-item > .link + .link {
+  padding-left: 14px;
+}
+.book-page img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+}
+.book-page input {
+  width: 90px;
+}
+.source-fields label.row:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.source-fields input[type='checkbox'] {
+  width: auto;
+  flex-shrink: 0;
+}
+.lesson-files {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.lesson-resources {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lesson-resources .row {
+  flex-wrap: wrap;
+}
+.lesson-resource {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.lesson-resource small {
+  display: block;
+}
+.lesson-resource summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--accent);
+  margin-top: 5px;
+}
+.lesson-resource p {
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  max-height: 250px;
+  overflow: auto;
+}
+.lesson-resources select,
+.composer select.lesson-mode {
+  width: auto;
+  max-width: 175px;
+  font-size: 13px;
+}
+.composer .row:has(.lesson-mode) {
+  flex-wrap: wrap;
+}
+.local-reminder.card {
+  padding: 15px 20px;
+  border-color: #dbe4ff;
+  background: linear-gradient(115deg, #f4f7ff, white);
+}
+.local-reminder > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.local-reminder > summary::-webkit-details-marker {
+  display: none;
+}
+.local-reminder > summary svg {
+  color: var(--accent);
+}
+.local-reminder > summary span {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+.local-reminder[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.reminder-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 18px;
+  margin: 12px 0;
+}
+.reminder-columns button {
+  padding: 5px 0;
+}
+.reminder-columns label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.reminder-columns input {
+  flex-shrink: 0;
+  margin: 1px 0 0;
+}
+.reminder-columns input:checked + span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.local-reminder textarea {
+  min-height: 54px;
+  font-size: 13px;
+  user-select: text;
+}
+.local-reminder .row {
+  margin-top: 5px;
+  font-size: 12px;
+}

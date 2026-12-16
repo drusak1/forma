@@ -45,7 +45,7 @@ export function Course({
       plans = [
         ...(s?.plans || []).filter((x) => x.week !== week),
         { week, minutes: +text(d, 'minutes'), days: +text(d, 'days') },
-      ]
+      ].sort((a, b) => a.week.localeCompare(b.week))
     if (!(await materials.commit())) return
     submit({
       note: '',

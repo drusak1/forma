@@ -1,23 +1,28 @@
 import { HtmlNote } from './HtmlNote.tsx'
 import { useState, useEffect } from 'react'
-import { BookOpen, ExternalLink, FileText } from 'lucide-react'
-import type { Subject } from './domain.ts'
+import { BookOpen, ExternalLink, FileText, MoreHorizontal } from 'lucide-react'
+import type { Reading, Subject } from './domain.ts'
 import { action, type ShelfItem } from './platform.ts'
+import { Modal } from './ui.tsx'
+import { reviseReading } from './readings.ts'
 
 export function Library({
   subject,
   compact = false,
   options,
+  change,
 }: {
   subject: Subject
   compact?: boolean
+  change: (r: Reading) => boolean
   options: Pick<
     React.ComponentProps<typeof HtmlNote>,
-    'archive' | 'model' | 'generationName' | 'blocked' | 'settings'
-  >
+    'model' | 'generationName' | 'blocked' | 'settings'
+  > & { archive: (title: string, body: string, id?: string) => string }
 }) {
-  const [revision, revise] = useState<{ title: string; source: string }>()
-  const [items, setItems] = useState<ShelfItem[]>([]),
+  const [revision, revise] = useState<{ title: string; source: string; id?: string }>(),
+    [selected, select] = useState(''),
+    [items, setItems] = useState<ShelfItem[]>([]),
     [error, setError] = useState(''),
     [all, expand] = useState(false),
     [attempt, retry] = useState(0)
@@ -32,8 +37,26 @@ export function Library({
       stale = true
     }
   }, [subject.id, subject.readings, attempt])
-  const limit = compact ? 2 : 4
-
+  const limit = compact ? 2 : 4,
+    records = subject.readings || [],
+    active = records.find((r) => r.id === selected),
+    trash = records.filter((r) => r.trashed)
+  const get = (id: string) => records.find((r) => r.id === id)
+  function update(r: Reading) {
+    if (change(r)) select('')
+  }
+  async function open(id: string, task = 'reading-open') {
+    const result = await action(task, { subject: subject.id, id })
+    setError(result.error || '')
+    if (task === 'reading-source' && result.value) {
+      const r = get(id)
+      revise({
+        title: items.find((x) => x.id === id)!.title,
+        source: result.value,
+        id: r?.kind === 'lesson' ? id : undefined,
+      })
+    }
+  }
   return (
     <section className={compact ? 'library compact' : 'library card'} aria-label="Библиотека конспектов">
       <header>
@@ -45,54 +68,159 @@ export function Library({
         )}
       </header>
       {!items.length && !error && (
-        <small>Здесь появятся HTML-конспекты и сохранённые итоги с заметками. Открываются в браузере.</small>
+        <small>Здесь появятся интерактивные главы и итоги занятий. Открываются в браузере.</small>
       )}
-      {items.slice(0, all ? items.length : limit).map((item) => {
-        const interactive = item.kind === 'lesson'
+      {(['lesson', 'summary'] as const).map((kind) => {
+        const rows = items
+          .filter((x) => x.kind === kind)
+          .sort((a, b) => Number(!!get(b.id)?.pinned) - Number(!!get(a.id)?.pinned))
         return (
-          <div className="reading-item" key={item.id}>
-            <button
-              className="listitem"
-              key={item.id}
-              disabled={item.unavailable}
-              title="Открыть в браузере"
-              onClick={async () => {
-                const result = await action('reading-open', { subject: subject.id, id: item.id })
-                setError(result.error || '')
-              }}
-            >
-              {interactive ? <BookOpen /> : <FileText />}
-              <div className="flex left">
-                <b>{item.title}</b>
-                <small>
-                  {interactive ? 'Интерактивный' : 'Итог занятия'} ·{' '}
-                  {new Date(item.at).toLocaleDateString('ru-RU', {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  })}
-                  {item.unavailable ? ' · Файл недоступен' : ''}
-                </small>
-              </div>
-              <ExternalLink />
-            </button>
-            <button
-              className="link"
-              disabled={item.unavailable || options.blocked}
-              onClick={async () => {
-                const result = await action('reading-source', { subject: subject.id, id: item.id })
-                if (result.value) revise({ title: item.title, source: result.value })
-                else setError(result.error || 'Нет исходника')
-              }}
-            >
-              Доработать с ИИ
-            </button>
-          </div>
+          !!rows.length && (
+            <div key={kind}>
+              <small className="shelf-label">
+                {kind === 'lesson' ? 'Учебные материалы' : 'Итоги занятий'} · {rows.length}
+              </small>
+              {rows.slice(0, all ? rows.length : limit).map((item) => {
+                const r = get(item.id),
+                  step = subject.steps?.find((t) => t.id === r?.stepId)
+                return (
+                  <div key={item.id} className="reading-item">
+                    <div className="row">
+                      <button
+                        className="listitem"
+                        disabled={item.unavailable}
+                        title="Открыть в браузере"
+                        onClick={() => open(item.id)}
+                      >
+                        {kind === 'lesson' ? <BookOpen /> : <FileText />}
+                        <div className="flex left">
+                          <b>
+                            {r?.pinned ? '★ ' : ''}
+                            {item.title}
+                          </b>
+                          <small>
+                            {kind === 'lesson' ? 'Интерактивный' : 'Итог занятия'} ·{' '}
+                            {new Date(item.at).toLocaleDateString('ru-RU')}
+                            {step && ` · ${step.short || step.title}`}
+                            {item.unavailable && ' · Файл недоступен'}
+                          </small>
+                        </div>
+                        <ExternalLink />
+                      </button>
+                      {r && (
+                        <button
+                          className="icon"
+                          title="Управление конспектом"
+                          onClick={() => select(item.id)}
+                        >
+                          <MoreHorizontal />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      className="link"
+                      disabled={item.unavailable || options.blocked}
+                      onClick={() => open(item.id, 'reading-source')}
+                    >
+                      Доработать с ИИ
+                    </button>
+                    <button
+                      className="link"
+                      disabled={item.unavailable}
+                      onClick={() => open(item.id, 'reading-show')}
+                    >
+                      В Finder
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )
         )
       })}
+      {!!trash.length && (
+        <details>
+          <summary>Корзина · {trash.length}</summary>
+          {trash.map((r) => (
+            <div key={r.id} className="row">
+              <span className="flex">{r.title}</span>
+              <button className="link" onClick={() => update({ ...r, trashed: false })}>
+                Вернуть
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
+      {active && (
+        <Modal title="Управление конспектом" close={() => select('')}>
+          <div className="stack">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const title = String(new FormData(e.currentTarget).get('name')).trim()
+                if (title) update(reviseReading(active, { title, body: active.body, at: Date.now() }))
+              }}
+            >
+              <label>
+                Название
+                <input name="name" defaultValue={active.title} maxLength={300} required />
+              </label>
+              <button className="primary">Переименовать</button>
+            </form>
+            {!!subject.steps?.length && (
+              <label>
+                Тема графа
+                <select
+                  value={active.stepId || ''}
+                  onChange={(e) => update({ ...active, stepId: e.target.value || undefined })}
+                >
+                  <option value="">Без привязки</option>
+                  {subject.steps.map((t) => (
+                    <option value={t.id} key={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button className="outline" onClick={() => update({ ...active, pinned: !active.pinned })}>
+              {active.pinned ? 'Открепить' : 'Закрепить'}
+            </button>
+            {!!active.versions?.length && (
+              <div>
+                <h3>История версий</h3>
+                {active.versions.map((v, i) => (
+                  <div className="row" key={i}>
+                    <span className="flex">
+                      {v.title}
+                      <small>{new Date(v.at).toLocaleString('ru-RU')}</small>
+                    </span>
+                    <button
+                      className="link"
+                      onClick={() => update(reviseReading(active, { ...v, at: Date.now() }))}
+                    >
+                      Восстановить
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              className="danger"
+              onClick={() => {
+                if (confirm('Переместить конспект в Корзину Forma? Его можно вернуть.'))
+                  update({ ...active, trashed: true })
+              }}
+            >
+              В Корзину
+            </button>
+          </div>
+        </Modal>
+      )}
       {revision && (
         <HtmlNote
           {...options}
+          archive={(title, body) => options.archive(title, body, revision.id)}
           text={revision.source}
           subject={subject}
           revision={revision.title}

@@ -148,3 +148,56 @@ test(
     assert.equal((await m.context(id, '')).document.parts[0].text, 'Dziękuję')
   },
 )
+test('cited excerpt survives a document update, but not a disconnected source', async (t) => {
+  let n = 0
+  const { m, id } = setup(t, { download: async () => `sample ${++n}` }),
+    chat = { id: randomUUID(), messages: [{}] }
+  await m.configure(id, { link })
+  const first = m.session(id, chat, await m.context(id, ''))
+  first.remember('task [М1]')
+  assert.equal(m.remembered(id, chat.id)[0].rows[0].cited, true)
+  const info = await m.configure(id, { link, force: true })
+  assert.equal(info.history[0].result, 'Обновлён')
+  const next = m.session(id, chat, await m.context(id, ''))
+  assert.equal(next.extra.previous[0].text, 'sample 1')
+  assert.equal(next.extra.current[0].text, 'sample 2')
+  assert.deepEqual(await m.locate(id, chat.id, 2, 'М1'), { link })
+  await m.configure(id, {})
+  assert.deepEqual(m.remembered(id, chat.id), [])
+  await assert.rejects(m.locate(id, chat.id, 2, 'М1'))
+})
+
+test('lesson references prioritize the requested filename and retain original offsets for citations', async (t) => {
+  const { m, id, dir } = setup(t, {
+    download: async () => 'opening '.repeat(240) + '\nSpectrum independent ' + 'x'.repeat(3600) + ' latest',
+  })
+  const name = 'Собственные значения (Spectrum).md'
+  const original = 'а'.repeat(1600) + ' Разложение матрицы'
+  writeFileSync(join(dir, name), original)
+  writeFileSync(join(dir, 'Другой раздел.md'), 'Разложение матрицы на примере из учебного документа')
+  const p = await m.pick(id, 'folder', dir)
+  await m.configure(id, { folder: p.ticket, link })
+  const extra = await m.context(
+    id,
+    'Разложение матрицы по собственным значениям Spectrum из учебного документа',
+  )
+  const first = extra.obsidian[0]
+  assert.equal(first.file, name)
+  assert.equal(first.offset, 1600)
+  assert.equal(first.text, original.slice(first.offset))
+  assert.match(extra.document.parts[0].text, /Spectrum/)
+  assert.ok(extra.document.parts.some((x) => x.text.includes('latest')))
+})
+
+test('lesson headings retain chapter boundaries and exact character positions', async (t) => {
+  const { m, id, dir } = setup(t)
+  const file = join(dir, 'chapters.md')
+  const text =
+    '## Other\n' + 'word '.repeat(325) + '\n## Numeric sequences\nA relevant introduction\n## Conclusion\nEnd'
+  writeFileSync(file, text)
+  const chosen = await m.pick(id, 'file', file)
+  await m.configure(id, { file: chosen.ticket })
+  const [first] = (await m.context(id, 'Numeric sequences')).document.parts
+  assert.equal(first.text, '## Numeric sequences\nA relevant introduction\n')
+  assert.equal(first.offset, text.indexOf('## Numeric'))
+})

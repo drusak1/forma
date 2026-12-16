@@ -6,7 +6,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: { math: ['katex', 'rehype-katex', 'remark-math'], markdown: ['react-markdown'] },
+        manualChunks: {
+          graph: ['@dagrejs/dagre'],
+          validation: ['zod'],
+          react: ['react', 'react-dom/client'],
+          math: ['katex', 'rehype-katex', 'remark-math'],
+          markdown: ['react-markdown'],
+        },
       },
     },
   },

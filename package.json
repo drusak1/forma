@@ -1,7 +1,7 @@
 {
   "name": "forma-learning",
   "productName": "Forma",
-  "version": "0.2.2",
+  "version": "0.9.0",
   "description": "Local-first study tracker and personal AI tutor with learning plans, interactive notes and optional Obsidian storage.",
   "type": "module",
   "private": true,

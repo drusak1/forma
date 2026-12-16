@@ -28,7 +28,7 @@ function generatorModel(catalog) {
     .sort((a, b) => b.slug.localeCompare(a.slug, 'en', { numeric: true }))[0]
   return sol ? { slug: sol.slug, name: sol.display_name || sol.slug, effort: 'medium' } : undefined
 }
-async function textStream(stream, heartbeat = () => {}) {
+async function textStream(stream, heartbeat = () => {}, usage) {
   let carry = '',
     answer = ''
   function read(line) {
@@ -49,6 +49,16 @@ async function textStream(stream, heartbeat = () => {}) {
         .map((c) => c.text)
         .join('')
       if (!final && !answer) throw Error('incomplete')
+      const raw = event.response?.usage
+      const valid = (n) => Number.isSafeInteger(n) && n >= 0
+      if (valid(raw?.input_tokens) && valid(raw?.output_tokens)) {
+        const cached = raw.input_tokens_details?.cached_tokens
+        usage?.({
+          input: raw.input_tokens,
+          output: raw.output_tokens,
+          ...(valid(cached) && cached <= raw.input_tokens ? { cached } : {}),
+        })
+      }
       return final || answer
     }
   }
@@ -65,14 +75,15 @@ async function textStream(stream, heartbeat = () => {}) {
   if (output) return output
   throw Error('incomplete')
 }
-async function inference(headers, data, generator, controller, progress) {
-  const special = ['lesson', 'wrapup'].includes(data.purpose)
+async function inference(headers, data, generator, controller, progress, usage) {
+  const special = !data.routed && ['lesson', 'wrapup'].includes(data.purpose)
   const body = {
     input: data.messages,
     model: special && generator ? generator.slug : data.model,
     stream: true,
     store: false,
   }
+  if (data.routed && data.effort) body.reasoning = { effort: data.effort }
   if (special && generator) body.reasoning = { effort: generator.effort }
   if (data.purpose === 'lesson') body.text = { format: lessonFormat }
   let timer,
@@ -91,6 +102,7 @@ async function inference(headers, data, generator, controller, progress) {
   }
   const limit = AbortSignal.timeout(600000)
   const signal = AbortSignal.any([controller.signal, limit])
+  let retried = false
   async function generate() {
     heartbeat(0)
     const r = await fetch(resource + '/responses', {
@@ -101,6 +113,14 @@ async function inference(headers, data, generator, controller, progress) {
       signal,
     })
     if (!r.ok) {
+      // A single retry before receiving any stream. Never replay a partial answer or a cancellation.
+      if (!retried && [502, 503].includes(r.status) && !signal.aborted) {
+        retried = true
+        await r.body?.cancel()
+        await new Promise((resolve) => setTimeout(resolve, 900))
+        if (signal.aborted) throw Error('cancelled')
+        return generate()
+      }
       if (body.text && [400, 422].includes(r.status)) {
         const e = (await r.json().catch(() => ({})))?.error
         // Only retry a rejected format option, never a streamed or chargeable completion.
@@ -114,7 +134,7 @@ async function inference(headers, data, generator, controller, progress) {
       }
       throw Error('HTTP ' + r.status)
     }
-    return textStream(r.body, heartbeat)
+    return textStream(r.body, heartbeat, usage)
   }
   try {
     return await generate()
@@ -130,6 +150,7 @@ function provider(db, { safeStorage, shell, progress }) {
   let auth,
     generator,
     controller,
+    observer,
     busy = false,
     models = []
   const save = (t) =>
@@ -254,7 +275,50 @@ function provider(db, { safeStorage, shell, progress }) {
     generator = undefined
     return { revoked }
   }
+  async function measured(headers, data, signal, onProgress) {
+    const started = performance.now()
+    let tokens
+    const answer = await inference(headers, data, generator, signal, onProgress, (t) => {
+      tokens = t
+    })
+    const special = !data.routed && ['lesson', 'wrapup'].includes(data.purpose) && generator
+    return {
+      answer,
+      usage: {
+        model: special ? generator.slug : data.model,
+        effort: special ? generator.effort : data.routed ? data.effort : undefined,
+        ms: Math.round(performance.now() - started),
+        tokens,
+      },
+    }
+  }
   async function run(task, data) {
+    if (task === 'cancel-observer') {
+      observer?.abort()
+      return {}
+    }
+    if (task === 'logout') observer?.abort()
+    // Observe independently of the foreground controller. Never refresh a token concurrently.
+    if (task === 'ask' && data?.purpose === 'observe') {
+      if (observer) return { error: 'Анализ уже выполняется.' }
+      const token = load()
+      if (!token || !models.some((x) => x.slug === data.model) || !Array.isArray(data.messages))
+        return { error: 'Проверь подключение ChatGPT.' }
+      if (token.until < Date.now() + 60000) {
+        if (busy) return { error: 'Обнови подключение и повтори анализ.' }
+        const refresh = await run('models')
+        if (!refresh.models) return { error: 'Проверь подключение ChatGPT.' }
+      }
+      observer = new AbortController()
+      try {
+        const headers = { Authorization: `Bearer ${load().access_token}`, 'Content-Type': 'application/json' }
+        return await measured(headers, data, observer)
+      } catch {
+        return { error: 'Не удалось разобрать практику. Повтори анализ.' }
+      } finally {
+        observer = null
+      }
+    }
     if (task === 'cancel') {
       auth?.()
       controller?.abort()
@@ -283,13 +347,18 @@ function provider(db, { safeStorage, shell, progress }) {
         generator = generatorModel(catalog.models.filter((m) => m.visibility === 'list'))
         models = catalog.models
           .filter((x) => x.visibility === 'list')
-          .map(({ slug, display_name }) => ({ slug, name: display_name }))
+          .map(({ slug, display_name, supported_reasoning_levels }) => {
+            const levels = (supported_reasoning_levels || [])
+              .map((x) => x.effort || x)
+              .filter((x) => typeof x === 'string' && /^[a-z0-9_-]{1,24}$/.test(x))
+            return { slug, name: display_name, ...(levels.length ? { levels } : {}) }
+          })
         return { models, generator, connected: true }
       }
       if (task !== 'ask' || !models.some((x) => x.slug === data.model) || !Array.isArray(data.messages))
         throw Error('model')
       controller = new AbortController()
-      return { answer: await inference(headers, data, generator, controller, progress) }
+      return await measured(headers, data, controller, progress)
     } catch (err) {
       const detail = {
         timeout: 'OpenAI не успел завершить ответ. Проверь соединение или выбери меньший фрагмент.',

@@ -5,6 +5,8 @@ import type { Subject } from './domain.ts'
 const date = (at: number) => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
 const labels = (v: Sources) =>
   [
+    v.books?.length && `PDF: ${v.books.length}`,
+    v.linked && 'Статьи уроков',
     v.folder && `${v.folder} · заметок: ${v.count ?? 0}`,
     v.at && `${v.file || 'Google Drive'} · ${date(v.at)}`,
   ]
@@ -87,7 +89,7 @@ export function useMaterials(id: string, enabled: boolean, editing: boolean) {
     if (failed) return false
     wait(true)
     warn('')
-    const r = await action('materials', { id, op: 'save', file, folder, link })
+    const r = await action('materials', { id, op: 'save', file, folder, link, linked: info.linked })
     wait(false)
     if (!r.sources) {
       warn(r.error || 'Не удалось сохранить источники')
@@ -99,12 +101,34 @@ export function useMaterials(id: string, enabled: boolean, editing: boolean) {
   async function refresh() {
     wait(true)
     warn('')
-    const r = await action('materials', { id, op: 'save', file, folder, link, force: true })
+    const r = await action('materials', {
+      id,
+      op: 'save',
+      file,
+      folder,
+      link,
+      linked: info.linked,
+      force: true,
+    })
     wait(false)
     if (r.sources) load(r.sources)
     else warn(r.error || 'Ошибка обновления')
   }
+  async function book(op: 'pdf-add' | 'pdf-remove', book?: string) {
+    wait(true)
+    warn('')
+    const result = await action('materials', { op, id, book })
+    if (result.error) warn(result.error)
+    if (result.sources) set((prev) => ({ ...prev, books: result.sources?.books }))
+    wait(false)
+  }
   return {
+    book,
+    editing,
+    linkArticles(value: boolean) {
+      set({ ...info, linked: value })
+      change(true)
+    },
     info,
     busy,
     failed,
@@ -134,6 +158,45 @@ export function MaterialFields({ state: m }: { state: ReturnType<typeof useMater
   return (
     <fieldset disabled={m.busy || m.failed} className="source-fields">
       <legend>Материалы предмета</legend>
+      <label className="row">
+        <input type="checkbox" checked={!!v.linked} onChange={(e) => m.linkArticles(e.target.checked)} />
+        Использовать небольшие статьи темы, если файлы урока не настроены
+      </label>
+      {m.editing ? (
+        <>
+          {v.books?.map((b) => (
+            <div key={b.id} className="row">
+              <small>
+                {b.name} · {b.pages} стр. · с текстом: {b.textPages}
+              </small>
+              <button
+                type="button"
+                title="Отключить учебник"
+                className="icon"
+                onClick={() => {
+                  if (confirm('Убрать книгу из поиска? Оригинал останется на диске.'))
+                    void m.book('pdf-remove', b.id)
+                }}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          <button type="button" className="outline" disabled={m.dirty} onClick={() => m.book('pdf-add')}>
+            <BookOpen />
+            Подключить учебник PDF
+          </button>
+          <small>
+            {m.busy
+              ? 'Обновляю материалы…'
+              : m.dirty
+                ? 'Сначала сохрани настройки источников.'
+                : 'Поиск в книгах — только по выбору в чате. PDF подключаются и отключаются сразу. Индекс на этом Mac. При изменении PDF выбери его повторно. Для сканов без текста можно приложить страницу в чате.'}
+          </small>
+        </>
+      ) : (
+        <small>Учебник PDF можно подключить после создания предмета.</small>
+      )}
       <div className="row">
         <button type="button" className="outline" onClick={() => m.pick('folder')}>
           <FolderOpen />
@@ -148,7 +211,7 @@ export function MaterialFields({ state: m }: { state: ReturnType<typeof useMater
       <small>
         {v.folder
           ? `${v.folder} · заметок: ${v.count}${v.skipped ? ` · пропущено: ${v.skipped}` : ''}`
-          : 'Чтение .md и .txt во вложенных папках перед запросом.'}
+          : 'Для планирования. В чат прикрепи конкретные файлы через «Материалы» рядом с темой.'}
       </small>
       {v.folderError && <span role="alert">{v.folderError}</span>}
       <label>
@@ -189,6 +252,16 @@ export function MaterialFields({ state: m }: { state: ReturnType<typeof useMater
           .txt или .md.
         </small>
       )}
+      {!!v.history?.length && (
+        <details>
+          <summary>История проверок документа</summary>
+          {v.history.map((x, i) => (
+            <small key={i}>
+              {new Date(x.at).toLocaleString('ru-RU')} · {x.result}
+            </small>
+          ))}
+        </details>
+      )}
       {v.error && <span role="alert">{v.error} Используется последняя копия.</span>}
       <small>
         Источники подключаются на этом Mac. При запросах фрагменты передаются в OpenAI. Файлы не изменяются.
@@ -196,4 +269,75 @@ export function MaterialFields({ state: m }: { state: ReturnType<typeof useMater
       {m.error && <span role="alert">{m.error}</span>}
     </fieldset>
   )
+}
+export function useReferences(
+  chat: import('./domain.ts').Chat | undefined,
+  page: (book: string, page: number) => void,
+  open: (id: string, section: number) => void,
+) {
+  const [data, set] = useState<{ id: string; list: import('./platform.ts').Reply['references'] }>()
+  useEffect(() => {
+    let stale = false
+    if (chat && !chat.fresh && chat.messages.length)
+      void action('materials', { op: 'references', id: chat.subject, chat: chat.id }).then((r) => {
+        if (!stale) set({ id: chat.id, list: r.references })
+      })
+    return () => {
+      stale = true
+    }
+  }, [chat?.id, chat?.messages.length])
+  return (turn: number) => {
+    if (!chat || chat.id !== data?.id) return null
+    const record = data.list?.find((t) => t.turn === turn)
+    const rows = record?.rows
+    if (!rows?.length) return null
+    const cited = rows.filter((x) => x.cited)
+    return (
+      <details className="references">
+        <summary>
+          Материалы ответа · передано {rows.length}
+          {record?.tokens ? ` · ≈${record.tokens} ток. текста` : ''}
+          {cited.length ? ` · ссылок ${cited.length}` : ''}
+        </summary>
+        {[...cited, ...rows.filter((x) => !x.cited)].map((x) => (
+          <details key={x.ref}>
+            <summary>
+              [{x.ref}] {x.file} {x.page ? '· стр. PDF ' + x.page : ''} {x.cited ? '· упомянут' : ''}
+            </summary>
+            <p>{x.text}</p>
+            {x.book && x.page ? (
+              <button className="link" onClick={() => page(x.book!, x.page!)}>
+                Открыть страницу PDF
+              </button>
+            ) : (
+              !x.inline && (
+                <button
+                  className="link"
+                  onClick={async () => {
+                    const r = await action('materials', {
+                      op: 'locate',
+                      id: chat.subject,
+                      chat: chat.id,
+                      turn,
+                      ref: x.ref,
+                    })
+                    if (r.error) alert(r.error)
+                    if (r.articleLocation) open(r.articleLocation.article, r.articleLocation.section)
+                  }}
+                >
+                  {x.article
+                    ? 'Открыть материал урока'
+                    : x.document
+                      ? 'Открыть источник'
+                      : x.page
+                        ? 'Показать PDF в папке'
+                        : 'Перейти к заметке'}
+                </button>
+              )
+            )}
+          </details>
+        ))}
+      </details>
+    )
+  }
 }

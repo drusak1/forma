@@ -1,22 +1,23 @@
+import { TopicPanel, type TopicActions } from './TopicPanel.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, Crosshair, Focus, Minus, Network, PencilLine, Play, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, Crosshair, Focus, Minus, Network, Plus, X } from 'lucide-react'
 import { box, positions, roadmap } from './graph.ts'
-import { routeStats, stepForChat } from './plan.ts'
-import type { Step, Subject, Chat } from './domain.ts'
+import { routeStats } from './plan.ts'
+import type { Step } from './domain.ts'
 import './graph.css'
 
-type Props = {
-  subject: Subject
-  chats: Chat[]
+type Props = TopicActions & {
   close: () => void
-  start: (step: Step, pending?: Chat) => void
+  initialId?: string
   save: (steps: Step[]) => boolean
 }
-export function PlanGraph({ subject, chats, close, start, save }: Props) {
+export function PlanGraph({ close, save, initialId, ...actions }: Props) {
+  const { subject } = actions
   const steps = subject.steps!,
     { done, total, percent, next } = routeStats(steps)
   const current = next ?? steps[steps.length - 1]
-  const [selected, select] = useState(current.id),
+  const initial = steps.find((t) => t.id === initialId) || current
+  const [selected, select] = useState(initial.id),
     [edit, change] = useState<{ label: string; parents: string[] }>()
   const [scale, zoom] = useState(1)
   const canvas = useRef<HTMLDivElement>(null),
@@ -28,9 +29,7 @@ export function PlanGraph({ subject, chats, close, start, save }: Props) {
     (n) => focus.parents.includes(n.step.id) || n.parents.includes(focus.step.id),
   )
   const step = focus.step
-  const history = chats.filter((c) => stepForChat(subject, c)?.id === step.id)
-  const pending = history.find((c) => c.outcome === undefined)
-  const [jump, move] = useState<string | null>(current.id)
+  const [jump, move] = useState<string | null>(initial.id)
   useLayoutEffect(() => {
     const el = modal.current!
     el.showModal()
@@ -84,6 +83,7 @@ export function PlanGraph({ subject, chats, close, start, save }: Props) {
       aria-label="Граф обучения"
       ref={modal}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (edit) change(undefined)
         else close()
@@ -213,6 +213,19 @@ export function PlanGraph({ subject, chats, close, start, save }: Props) {
             </div>
           </div>
         </div>
+        {!edit && (
+          <TopicPanel
+            key={step.id}
+            {...actions}
+            focus={focus}
+            next={next}
+            related={related}
+            go={go}
+            edit={() =>
+              change({ label: focus.label === step.title ? '' : focus.label, parents: focus.parents })
+            }
+          />
+        )}
         {edit && (
           <div className="graph-editor">
             <header>
@@ -284,61 +297,6 @@ export function PlanGraph({ subject, chats, close, start, save }: Props) {
           </div>
         )}
       </section>
-      <footer>
-        <div className="graph-details">
-          <div className="flex">
-            <small>
-              Тема {focus.i + 1} · {step.track} ·{' '}
-              <strong>
-                {step.done
-                  ? 'Пройдено'
-                  : step.partial
-                    ? `${step.partial}% в работе`
-                    : step === next
-                      ? 'Следующая тема'
-                      : 'В плане'}
-              </strong>
-            </small>
-            <h3>{step.title}</h3>
-          </div>
-          <button
-            className="outline"
-            onClick={() =>
-              change({ label: focus.label === step.title ? '' : focus.label, parents: focus.parents })
-            }
-          >
-            <PencilLine />
-            Связи
-          </button>
-          <button className="primary" onClick={() => start(step, pending)}>
-            {pending ? (
-              <>
-                <Play />
-                Продолжить
-              </>
-            ) : step.done ? (
-              <>
-                <RotateCcw />
-                Повторить
-              </>
-            ) : (
-              <>
-                <Play />
-                Начать занятие
-              </>
-            )}
-          </button>
-        </div>
-        <div className="graph-relatives">
-          <small>Связанные темы</small>
-          {related.map((n) => (
-            <button key={n.step.id} title={n.step.title} onClick={() => go(n.step.id)}>
-              {focus.parents.includes(n.step.id) ? '←' : '→'} {n.label}
-            </button>
-          ))}
-          {!related.length && <small>Нет связей</small>}
-        </div>
-      </footer>
     </dialog>
   )
 }

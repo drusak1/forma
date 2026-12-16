@@ -1,3 +1,5 @@
+import { guidanceOnly } from './tutor.ts'
+import { jsonrepair } from 'jsonrepair'
 import { local, shift, stop, uid, type Chat, type State, type Subject } from './domain.ts'
 import { stepForChat } from './plan.ts'
 import { saveReview } from './wrapup.ts'
@@ -10,7 +12,9 @@ export const protocol = `Веди компактный адаптивный пл
 export function progressContext(c: Chat, s: Subject) {
   const step = stepForChat(s, c)
   return {
-    studentTurns: c.messages.flatMap((m, i) => (m.role === 'user' ? [i + 1] : [])).slice(-60),
+    studentTurns: c.messages
+      .flatMap((m, i) => (m.role === 'user' && !guidanceOnly(m.content) ? [i + 1] : []))
+      .slice(-60),
     previous: c.progress,
     previousTopic: c.fresh ? 0 : step?.partial || 0,
     current: step?.title || c.title,
@@ -62,7 +66,13 @@ export function assessment(chat: Chat, s: Subject, raw?: string) {
   if (!raw || raw.length > 20000) return
   let r
   try {
-    r = JSON.parse(raw)
+    try {
+      r = JSON.parse(raw)
+    } catch {
+      r = JSON.parse(jsonrepair(raw))
+      // A repaired or truncated response can describe progress but must never auto-close an exercise.
+      if (r) r.finish = false
+    }
   } catch {
     return
   }
@@ -86,7 +96,7 @@ export function assessment(chat: Chat, s: Subject, raw?: string) {
       Number.isInteger(turn) &&
       msg?.role === 'user' &&
       msg.content.trim().length > 0 &&
-      !/^(да|ок|хорошо|согласен|понял|спасибо|что у нас на сегодня)[.!? ]*$/i.test(msg.content.trim())
+      !guidanceOnly(msg.content)
     plan.push({ label, turn: valid ? turn : 0 })
   }
   const step = stepForChat(s, chat)
@@ -103,7 +113,10 @@ export function assessment(chat: Chat, s: Subject, raw?: string) {
     plan.every((x) => x.turn) &&
     evidence.size >= (diagnostic ? 2 : 1) &&
     plan.some((x) => x.turn > 1 && chat.messages[x.turn - 1].content.trim().length >= 4)
+  const lastUser = chat.messages.findLast((m) => m.role === 'user')
   const ready =
+    !!lastUser &&
+    !guidanceOnly(lastUser.content) &&
     r.finish === true &&
     proof &&
     !!summary &&
@@ -128,7 +141,7 @@ export function recordProgress(state: State, c: Chat, raw: string | undefined, a
   const finish = !!a?.ready && !c.draft.trim() && (!c.stepId || !!step)
   const progress = a?.progress || c.progress
   if (a && !finish && a.progress.topic === 100) a.progress.topic = 99
-  const chat = { ...c, progress }
+  const chat = { ...c, progress, ...(a ? { assessedAt: at } : {}) }
   let next = { ...state, chats: state.chats.map((x) => (x.id === c.id ? chat : x)) }
   if (!a) return next
   const complete = finish && a.progress.topic === 100
@@ -163,11 +176,16 @@ export function recordProgress(state: State, c: Chat, raw: string | undefined, a
           fresh: true,
         }
       : undefined
-  const auto = { prior: step?.partial || 0, marked: complete && !!step && !step.done, repeatId: due?.id }
+  const previousDue = next.due.find((d) => d.chat === c.id && !d.done)
+  const auto = {
+    prior: step?.partial || 0,
+    marked: complete && !!step && !step.done,
+    repeatId: previousDue?.id || due?.id,
+  }
   return saveReview(
     next,
     { ...chat, outcome: a.outcome, summary: a.summary, auto },
-    due,
+    previousDue ? undefined : due,
     auto.marked ? step : undefined,
     a.note || a.summary,
     '',
@@ -203,7 +221,9 @@ export function reopen(state: State, id: string): State {
           },
     ),
     due: state.due
-      .filter((d) => d.id !== a.repeatId || d.done || d.moves > 0)
+      .filter(
+        (d) => d.id !== a.repeatId || d.done || d.moves > 0 || state.chats.some((x) => x.reviewId === d.id),
+      )
       .map((d) => (d.id === c.reviewId ? { ...d, done: false } : d)),
     subjects: state.subjects.map((s) =>
       s.id !== c.subject || later || !a.marked
@@ -211,7 +231,9 @@ export function reopen(state: State, id: string): State {
         : {
             ...s,
             steps: s.steps?.map((t) =>
-              t.id === stepForChat(s, c)?.id ? { ...t, done: false, partial: a.prior } : t,
+              t.id === stepForChat(s, c)?.id && (!t.creditedBy || t.creditedBy === c.id)
+                ? { ...t, done: false, creditedBy: undefined, partial: a.prior }
+                : t,
             ),
           },
     ),

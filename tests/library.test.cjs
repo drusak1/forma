@@ -68,3 +68,24 @@ test('only catalogued legacy copies with matching hashes are available', (t) => 
   fs.writeFileSync(path.join(dir, name), 'edited')
   assert.throws(() => library(root, s, hash))
 })
+test('only current HTML is visible after revision, trash and restore; foreign edits stay untouched', (t) => {
+  const root = temp(t),
+    s = sample(),
+    r = s.readings[0],
+    file = library(root, s, r.id).selected
+  const dir = path.dirname(file),
+    html = () => fs.readdirSync(dir).filter((n) => n.endsWith('.html'))
+  s.readings = [{ ...r, title: 'new', body: 'revised', versions: [r] }]
+  library(root, s)
+  assert.equal(html().length, 1)
+  assert.equal(fs.existsSync(file), false)
+  s.readings[0].trashed = true
+  assert.equal(library(root, s).items.length, 0)
+  assert.equal(html().length, 0)
+  s.readings[0].trashed = false
+  const current = library(root, s, r.id).selected
+  fs.writeFileSync(current, 'my changes')
+  s.readings[0].trashed = true
+  assert.ok(library(root, s).error)
+  assert.equal(fs.readFileSync(current, 'utf8'), 'my changes')
+})

@@ -25,7 +25,7 @@ export function LessonProgress({
       <details>
         <summary>
           <b>
-            {finished ? 'Занятие завершено' : 'Урок'}
+            {pending ? 'Проверяю ответы…' : finished ? 'Занятие завершено' : 'Урок'}
             {p ? ` · ${percent}%` : ''}
           </b>
           {p && <progress value={percent} max={100} aria-label="Этапы урока" />}
@@ -47,19 +47,16 @@ export function LessonProgress({
           {p?.reason || 'Процент урока — доля пройденных этапов. Тема может занять несколько занятий.'}
         </small>
       </details>
-      {!finished &&
-        !!chat.messages.length &&
-        chat.messages.at(-1)?.role === 'assistant' &&
-        (!p || percent === 100) && (
-          <button
-            className="link"
-            title="Тьютор проверит переписку и закроет занятие, если цель достигнута"
-            disabled={disabled}
-            onClick={assess}
-          >
-            {pending ? 'Оцениваю…' : 'Оценить по переписке'}
-          </button>
-        )}
+      {!finished && !!chat.messages.length && chat.messages.at(-1)?.role === 'assistant' && (
+        <button
+          className="link"
+          title="Тьютор проверит переписку и закроет занятие, если цель достигнута"
+          disabled={disabled}
+          onClick={assess}
+        >
+          {pending ? 'Оцениваю…' : p ? 'Обновить оценку' : 'Оценить по переписке'}
+        </button>
+      )}
     </div>
   )
 }

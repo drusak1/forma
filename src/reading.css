@@ -1,0 +1,81 @@
+dialog:has(.reader) {
+  width: min(920px, 94vw);
+  max-width: 94vw;
+}
+.reader fieldset,
+.attention {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.reader .row {
+  flex-wrap: wrap;
+}
+.reader .flex {
+  min-width: 120px;
+}
+.reader small,
+.reader summary,
+.reader blockquote {
+  overflow-wrap: anywhere;
+}
+.reader progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.reader .paper-text {
+  min-height: 235px;
+  max-height: 50vh;
+  line-height: 1.75;
+  font-size: 16px;
+  background: #fafbfe;
+  padding: 17px;
+}
+.reader blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 8px 0;
+  padding: 8px 14px;
+  max-height: 120px;
+  overflow: auto;
+  background: var(--light);
+}
+.attention {
+  padding: 18px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+.heat-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.heat-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+.heat-matrix span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 14px 0;
+  text-align: center;
+  border-radius: 6px;
+}
+.reader pre {
+  overflow: auto;
+  line-height: 1.5;
+}
+.reader summary {
+  padding: 6px 0;
+}
+.reader .plot {
+  width: 100%;
+  height: auto;
+  max-height: 230px;
+}

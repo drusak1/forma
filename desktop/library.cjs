@@ -51,14 +51,27 @@ function checked(file, signature) {
   if (!s?.isFile() || s.nlink !== 1 || s.size > 3 * 1024 * 1024) return false
   return digest(fs.readFileSync(file)) === signature
 }
-function materialize(dir, record) {
+function rendered(dir, record) {
   const html = record.kind === 'lesson' ? renderLesson(record.body) : summary(record)
   const hash = digest(html),
-    filename = `${new Date(record.at).toLocaleDateString('sv-SE')} — ${safe(record.title)} — ${record.id.slice(0, 8)}.html`
+    filename = `${new Date(record.at).toLocaleDateString('sv-SE')} — ${safe(record.title)} — ${record.id.slice(0, 8)}${record.edition ? ' — ' + hash.slice(0, 8) : ''}.html`
   const file = path.join(dir, filename)
+  return { html, hash, file }
+}
+function materialize(dir, record) {
+  const { file, hash, html } = rendered(dir, record)
   if (!stat(file)) fs.writeFileSync(file, html, { flag: 'wx', mode: 0o600 })
   if (!checked(file, hash)) throw Error('changed')
   return file
+}
+// Retire only identical Forma-generated exports; never move external edits or symlinks.
+function retire(dir, record, current) {
+  const { file, hash } = rendered(dir, record)
+  if (file === current || !stat(file)) return
+  if (!checked(file, hash)) throw Error('changed')
+  const dest = directory(dir, '.forma-history', true)
+  const target = path.join(dest, require('node:crypto').randomUUID() + '.html')
+  fs.renameSync(file, target)
 }
 // Copies of legacy exports have no structured source. Only explicitly catalogued HTML is opened.
 function legacy(dir) {
@@ -98,7 +111,28 @@ function library(root, subject, openId) {
   }
   for (const r of readings) {
     if (!/^[a-f0-9-]{36}$/.test(r.id)) throw Error('id')
-    item(r.id, r.title, r.at, r.kind, () => materialize(dir, r))
+    const current = { ...r, edition: !!r.versions?.length }
+    if (r.trashed) {
+      if (!openId)
+        try {
+          retire(dir, current)
+        } catch {
+          failed = true
+        }
+      continue
+    }
+    item(r.id, r.title, r.at, r.kind, () => {
+      const file = materialize(dir, current)
+      if (!openId && r.versions?.length) {
+        const previous = { ...r, ...r.versions[0], edition: r.versions.length > 1 }
+        try {
+          retire(dir, previous, file)
+        } catch {
+          failed = true
+        }
+      }
+      return file
+    })
   }
   if (dir)
     for (const r of legacy(dir))

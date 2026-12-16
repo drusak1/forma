@@ -1,0 +1,119 @@
+.mock-card,
+.mock-question {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.mock-card header,
+.mock-question footer,
+.mock-room header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.mock-card header svg,
+.mock-room h2 svg {
+  color: var(--accent);
+  vertical-align: middle;
+}
+.mock-setup label.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.mock-setup input[type='checkbox'] {
+  width: auto;
+}
+.mock-setup input[type='number'] {
+  width: 90px;
+}
+.mock-room {
+  max-width: 820px;
+  margin: auto;
+  line-height: 1.55;
+}
+.mock-room .row {
+  flex-wrap: wrap;
+}
+.mock-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  background: var(--light);
+  color: var(--accent);
+  padding: 10px 14px;
+  border-radius: 20px;
+}
+.mock-steps {
+  display: flex;
+  gap: 5px;
+}
+.mock-steps span {
+  flex: 1;
+  height: 6px;
+  border-radius: 8px;
+  background: var(--edge);
+}
+.mock-steps [data-current='true'] {
+  background: var(--accent);
+}
+.mock-steps [data-done='true'] {
+  background: #27967b;
+}
+.mock-steps [data-skip='true'] {
+  background: #d79b45;
+}
+.mock-room textarea {
+  min-height: 180px;
+  resize: vertical;
+  line-height: 1.6;
+}
+.mock-room textarea.mock-code,
+.mock-review pre {
+  font:
+    14px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  tab-size: 4;
+}
+.mock-room summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+.mock-room details p {
+  margin: 8px 0;
+}
+.mock-criterion,
+.mock-review pre {
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 14px;
+  width: 100%;
+  margin: 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mock-review {
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 15px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.mock-review blockquote {
+  margin: 12px 0;
+  padding: 8px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--light);
+}
+.mock-room .mock-warning {
+  color: #995003;
+}

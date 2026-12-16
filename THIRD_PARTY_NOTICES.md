@@ -1,6 +1,6 @@
 # Third-party notices
 
-The MIT license in this repository covers Forma's original work, not the software, fonts, services or educational material owned by others. This is a source distribution. Exact dependency versions and published license identifiers are recorded in [package-lock.json](package-lock.json).
+The MIT license in this repository covers Forma's original work, not the software, fonts, services or educational material owned by others. Binary releases provide additional license texts in the Licenses folder alongside Forma.app. Exact dependency versions and published license identifiers are recorded in [package-lock.json](package-lock.json).
 
 | Component | License and source |
 | --- | --- |

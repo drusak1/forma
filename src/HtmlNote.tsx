@@ -39,7 +39,7 @@ export function HtmlNote({
     const result = await action('lesson-preview', answer)
     if (!result.lesson) return fail(result.error || 'Конспект не готов.')
     preview(result.lesson)
-    const id = archive(revision ? 'Новая версия · ' + result.lesson.title : result.lesson.title, answer)
+    const id = archive(result.lesson.title, answer)
     if (!id) return fail('Не удалось сохранить результат в профиле. Повтори сохранение без генерации.')
     const stored = await action('readings', { subject: subject.id })
     if (!stored.items?.some((row) => row.id === id && !row.unavailable))

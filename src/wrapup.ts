@@ -1,3 +1,5 @@
+import { jsonrepair } from 'jsonrepair'
+import { putReading } from './readings.ts'
 import { sameTopic } from './extract.ts'
 import { uid, type Chat, type Due, type Entry, type State, type Step, type Subject } from './domain.ts'
 import { timeReport } from './timing.ts'
@@ -59,7 +61,12 @@ const normalize = (t: string) =>
 export const hasTopic = (s: Subject, title: string) =>
   s.steps?.some((t) => sameTopic(normalize(t.title), normalize(title)))
 export function parseReview(raw: string, chat: Chat, s: Subject, entries: Entry[]): Review {
-  const row = JSON.parse(raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1'))
+  let row
+  try {
+    row = JSON.parse(raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1'))
+  } catch {
+    row = JSON.parse(jsonrepair(raw))
+  }
   if (
     !Number.isInteger(row?.outcome) ||
     row.outcome < 0 ||
@@ -108,10 +115,12 @@ export function saveReview(
   if (!original || original.outcome !== undefined) return db
   return {
     ...db,
-    chats: db.chats.map((c) => (c.id === chat.id ? chat : c)),
+    chats: db.chats.map((c) => (c.id === chat.id ? { ...chat, assessedAt: Date.now() } : c)),
     subjects: db.subjects.map((s) => {
       if (s.id !== chat.subject) return s
-      const steps = (s.steps || []).map((t) => (t.id === done?.id ? { ...t, done: true } : t))
+      const steps = (s.steps || []).map((t) =>
+        t.id === done?.id ? { ...t, done: true, creditedBy: chat.id, changedAt: Date.now() } : t,
+      )
       if (next && !hasTopic(s, next)) {
         const index = steps.findIndex((t) => t.id === chat.stepId)
         const at = index >= 0 ? index + 1 : steps.findIndex((t) => !t.done)
@@ -125,26 +134,19 @@ export function saveReview(
       return {
         ...s,
         steps,
-        ...(note.trim() && !s.readings?.some((r) => r.kind === 'summary' && r.body === note.trim())
-          ? {
-              readings: [
-                {
-                  id: uid(),
-                  title: chat.title.slice(0, 500),
-                  at: Date.now(),
-                  kind: 'summary' as const,
-                  body: note.trim(),
-                },
-                ...(s.readings || []),
-              ],
-            }
+        ...(note.trim()
+          ? { readings: putReading(s, 'summary', chat.title, note.trim(), chat).readings }
           : {}),
+        ...(!archiveOnly && note && !s.note.includes(note) ? { noteAt: Date.now() } : {}),
         note:
           !archiveOnly && note && !s.note.includes(note)
             ? [s.note.trimEnd(), note].filter(Boolean).join('\n\n')
             : s.note,
       }
     }),
-    due: [...(due ? [due] : []), ...db.due.map((d) => (d.id === chat.reviewId ? { ...d, done: true } : d))],
+    due: [
+      ...(due && !db.due.some((d) => d.chat === chat.id && !d.done) ? [due] : []),
+      ...db.due.map((d) => (d.id === chat.reviewId ? { ...d, done: true } : d)),
+    ],
   }
 }

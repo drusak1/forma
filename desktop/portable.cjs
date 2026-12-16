@@ -10,17 +10,120 @@ const id = z.uuid(),
   flag = z.boolean(),
   num = z.int().nonnegative(),
   stamp = num.max(253370764800000)
+const challenge = z
+  .strictObject({
+    kind: z.enum(['recall', 'redo', 'mixed', 'error', 'transfer', 'retention']),
+    skill: text.max(100),
+    task: text.max(160),
+    key: text.max(80),
+  })
+  .optional()
 const step = z.strictObject({
+  practice: challenge,
+  changedAt: stamp.optional(),
   short: text.max(60).optional(),
   after: z.array(id).optional(),
+  creditedBy: z.union([id, z.literal('manual')]).optional(),
+  graphHint: z
+    .strictObject({
+      short: text.min(1).max(60),
+      links: z.array(z.strictObject({ id, why: text.min(1).max(220) })).max(4),
+    })
+    .optional(),
   id,
   track: text,
   title: text,
   done: flag,
   partial: num.max(99).optional(),
 })
+const mode = z
+  .enum(['auto', 'teacher', 'lecture', 'practice', 'exam', 'interview', 'research', 'free'])
+  .optional()
+const article = z
+  .strictObject({
+    id,
+    title: text.max(250),
+    authors: text.max(500),
+    url: z
+      .url({ protocol: /^https$/ })
+      .max(2048)
+      .optional(),
+    pdf: flag,
+    stepId: id.optional(),
+    sections: z
+      .array(z.strictObject({ page: num.min(1).max(400), text: text.max(3800) }))
+      .min(1)
+      .max(800),
+    index: num,
+    read: z.array(num).max(800),
+    history: z
+      .array(
+        z.strictObject({
+          at: stamp,
+          index: num,
+          offset: num.max(3800).optional(),
+          quote: text.max(3800),
+          question: text.max(1500),
+          answer: text.max(20000),
+        }),
+      )
+      .max(50),
+    lab: z
+      .strictObject({
+        size: num.min(1).max(256),
+        seed: num.min(1).max(9),
+        predict: text.max(100),
+        revealed: flag,
+      })
+      .optional(),
+  })
+  .refine(
+    (a) =>
+      a.index < a.sections.length &&
+      a.read.every((n) => n < a.sections.length) &&
+      a.history.every((h) => a.sections[h.index]?.text.includes(h.quote)),
+  )
 const subject = z.strictObject({
+  style: z
+    .strictObject({
+      depth: num.max(2).optional(),
+      examples: num.max(2).optional(),
+      pace: num.max(2).optional(),
+      length: num.max(2).optional(),
+    })
+    .optional(),
+  articles: z.array(article).optional(),
+  mode,
+  dismissed: z.array(text.max(80)).max(200).optional(),
+  change: z.strictObject({ stepId: id, key: text.max(80), skill: text.max(100), at: stamp }).optional(),
+  attempts: z
+    .array(
+      z.strictObject({
+        id,
+        at: stamp.optional(),
+        slot: num.max(59),
+        chat: id,
+        turn: num.min(1),
+        date: day,
+        task: text.max(160),
+        skill: text.max(100),
+        result: num.max(3),
+        axes: z.array(num.max(2)).max(3),
+        reason: text.max(360),
+        error: text.max(180),
+        fixed: flag.optional(),
+        edited: flag.optional(),
+      }),
+    )
+    .optional(),
+  proposals: z
+    .array(z.strictObject({ chat: id, turn: num.min(1), text: text.max(300) }))
+    .max(10)
+    .optional(),
+  ignored: z.array(text.max(500)).optional(),
   id,
+  archived: flag.optional(),
+  noteAt: stamp.optional(),
   name: text,
   goal: text,
   rule: text,
@@ -30,6 +133,13 @@ const subject = z.strictObject({
     .array(
       z.strictObject({
         id,
+        pinned: flag.optional(),
+        trashed: flag.optional(),
+        stepId: id.optional(),
+        chatId: id.optional(),
+        versions: z
+          .array(z.strictObject({ at: stamp, title: text.max(1000), body: text.max(180000) }))
+          .optional(),
         at: stamp,
         title: text.max(1000),
         kind: z.enum(['lesson', 'summary']),
@@ -43,11 +153,45 @@ const subject = z.strictObject({
   method: z.strictObject({ goal: text, text }).optional(),
   plans: z.array(z.strictObject({ week: day, minutes: num.max(1440), days: num.max(7) })),
 })
+const reportLine = text.min(1).max(900)
+const interview = z.strictObject({
+  scenario: text.min(1).max(50),
+  guided: flag,
+  adaptive: flag,
+  hints: z.array(num.max(2)).max(3),
+  skipped: z.array(num.max(2)).max(3),
+  report: z
+    .strictObject({
+      summary: reportLine,
+      feedback: z
+        .array(
+          z.strictObject({
+            number: num.min(1).max(3),
+            quote: text.min(1).max(240),
+            strength: reportLine,
+            improve: reportLine,
+          }),
+        )
+        .min(1)
+        .max(3),
+      next: z.array(reportLine).min(1).max(3),
+    })
+    .optional(),
+})
 const chat = z.strictObject({
+  interview: interview.optional(),
+  mode,
+  budget: num.max(240).optional(),
+  challenge,
+  observation: z
+    .strictObject({ through: num, final: flag, status: z.enum(['pending', 'ready', 'failed']) })
+    .optional(),
   id,
   subject: id,
   title: text,
   date: day,
+  archived: flag.optional(),
+  assessedAt: stamp.optional(),
   draft: text,
   outcome: num.max(3).optional(),
   summary: text.optional(),
@@ -105,6 +249,23 @@ const schema = z.strictObject({
   at: stamp,
   model: text.max(256),
   personal: z.strictObject({
+    schedules: z
+      .array(
+        z.strictObject({
+          week: day,
+          limits: z.array(num.max(1440)).length(7),
+          slots: z.array(z.strictObject({ subject: id, day: num.max(6), minutes: num.min(1).max(1440) })),
+        }),
+      )
+      .max(54)
+      .optional(),
+    coachOff: flag.optional(),
+    digests: z
+      .array(
+        z.strictObject({ week: day, at: stamp, text: text.max(8000), ms: num, lessons: num, final: flag }),
+      )
+      .max(104)
+      .optional(),
     version: z.literal(1),
     subjects: z.array(subject),
     chats: z.array(chat),
@@ -126,6 +287,49 @@ function validated(raw) {
   for (const row of [...p.chats, ...p.entries, ...p.due])
     if (!subjects.has(row.subject) || (row.chat && chats.get(row.chat) !== row.subject))
       throw Error('unknown reference')
+  for (const c of p.chats) {
+    const m = c.interview
+    if (!m) continue
+    const closed = c.outcome !== undefined,
+      n = c.messages.length
+    if (
+      !c.fresh ||
+      c.stepId ||
+      c.reviewId ||
+      c.challenge ||
+      c.draft.length > 12000 ||
+      !n ||
+      n > 6 ||
+      closed !== (n % 2 === 0) ||
+      (!closed && m.report) ||
+      (!m.guided && m.hints.length) ||
+      c.messages.some((v, i) => v.role !== (i % 2 ? 'user' : 'assistant')) ||
+      m.skipped.some((i) => 2 * i + 1 >= n) ||
+      m.hints.some((i) => 2 * i >= n) ||
+      m.report?.feedback.some(
+        (f) => m.skipped.includes(f.number - 1) || !c.messages[2 * f.number - 1]?.content.includes(f.quote),
+      )
+    )
+      throw Error('invalid interview')
+  }
+  const weeks = new Set()
+  for (const w of p.schedules || []) {
+    if (weeks.has(w.week) || new Date(w.week + 'T00:00:00Z').getUTCDay() !== 1) throw Error('invalid week')
+    weeks.add(w.week)
+    const slots = new Set()
+    for (const slot of w.slots) {
+      const key = slot.subject + ':' + slot.day
+      if (slots.has(key) || !subjects.has(slot.subject)) throw Error('invalid slot')
+      slots.add(key)
+    }
+  }
+  const sources = new Map(p.chats.map((c) => [c.id, c]))
+  for (const s of p.subjects)
+    for (const fact of [...(s.attempts || []), ...(s.proposals || [])]) {
+      const source = sources.get(fact.chat)
+      if (source?.subject !== s.id || source.messages[fact.turn - 1]?.role !== 'user')
+        throw Error('missing evidence')
+    }
   return value
 }
 function snapshot(db) {
@@ -167,6 +371,10 @@ function markdown({ personal: p, at }) {
   }
   const label = (v) => v.replace(/[^\p{L}\p{N} .,:!?()\-]/gu, ' ')
   block(p.rule)
+  for (const item of p.digests || []) {
+    lines.push('## Итоги недели · ' + item.week)
+    block(item.text)
+  }
   for (const s of p.subjects) {
     lines.push('## ' + label(s.name), '### Цель')
     block(s.goal)
@@ -180,6 +388,27 @@ function markdown({ personal: p, at }) {
         lines.push('### ' + k)
         block(v)
       }
+    for (const a of s.articles || []) {
+      lines.push('### Статья · ' + label(a.title))
+      block(a.authors)
+      block(a.url)
+      block(`Место чтения: ${a.index + 1} / ${a.sections.length}`)
+      for (const row of a.history) {
+        block(row.question)
+        block(row.quote)
+        block(row.answer)
+      }
+    }
+    if (s.attempts?.length) {
+      lines.push('### Практика')
+      for (const a of s.attempts) {
+        block(
+          `${a.date} · ${a.task} · ${a.skill} · ${['Не получилось', 'С решением', 'С подсказкой', 'Самостоятельно'][a.result]} · ответ №${a.turn}`,
+        )
+        block(a.reason)
+        if (a.error) block((a.fixed ? 'Исправлено: ' : 'Ошибка: ') + a.error)
+      }
+    }
     for (const a of s.plans) lines.push(`${a.week} · ${a.minutes} мин × ${a.days} дн.`)
     if (s.steps?.length)
       lines.push(
@@ -201,6 +430,17 @@ function markdown({ personal: p, at }) {
       if (c.outcome !== undefined)
         lines.push(['Не проверяли', 'Самостоятельно', 'С опорой', 'Смотрел решение'][c.outcome])
       block(c.summary)
+      const report = c.interview?.report
+      if (report) {
+        lines.push('**Разбор интервью**')
+        block(report.summary)
+        for (const row of report.feedback) {
+          block(row.number + '. ' + row.quote)
+          block(row.strength)
+          block(row.improve)
+        }
+        for (const next of report.next) block(next)
+      }
     }
     const sessions = p.entries.filter((x) => x.subject === s.id)
     if (sessions.length)
@@ -323,6 +563,22 @@ function portable(db, notify = () => {}) {
     clearTimeout(timer)
     timer = null
   }
+  // Local snapshots are independent of vault sync, and never include OAuth grants.
+  const versions = () => db.get('versions') || []
+  function checkpoint(force = false) {
+    const index = versions()
+    if (!force && index.length && Date.now() - index[0].at < 86400000) return
+    const value = snapshot(db)
+    if (!value.personal.subjects.length) return
+    const key = hash(JSON.stringify([value.personal, value.model]))
+    if (index[0]?.key === key) return
+    const next = [{ key, ...describe(value) }, ...index.filter((x) => x.key !== key)]
+    db.transaction(() => {
+      db.set('version:' + key, value)
+      db.set('versions', next.slice(0, 10))
+      for (const row of next.slice(10)) db.set('version:' + row.key, null)
+    })
+  }
   function inspect() {
     const dir = db.get('folder'),
       state = config(),
@@ -369,7 +625,8 @@ function portable(db, notify = () => {}) {
   }
   function handle(task, data = {}) {
     try {
-      if (task === 'undo' || task === 'restore') {
+      if (task === 'history') return { versions: versions(), undo: db.get('undo')?.at }
+      if (task === 'undo' || task === 'restore' || task === 'recover') {
         if (db.get('personal')?.timer) return { error: 'Сначала поставь таймер на паузу.' }
         const dir = db.get('folder')
         let value,
@@ -388,12 +645,13 @@ function portable(db, notify = () => {}) {
               signature: fp.parts.every(Boolean) ? hash(JSON.stringify([value.personal, value.model])) : null,
             }
         } else {
-          value = validated(db.get('undo'))
+          if (task === 'recover' && !versions().some((v) => v.key === data.key)) throw Error('version')
+          value = validated(db.get(task === 'recover' ? 'version:' + data.key : 'undo'))
           if (value.at !== data.at) throw Error('stale undo')
         }
         // A single portable file also works without the individual Obsidian note files.
         for (const s of value.personal.subjects) {
-          if (s.file && !fs.existsSync(path.join(dir, `Forma-${s.id}.md`))) delete s.file
+          if (s.file && (!dir || !fs.existsSync(path.join(dir, `Forma-${s.id}.md`)))) delete s.file
         }
         const previous = snapshot(db)
         db.transaction(() => {
@@ -424,6 +682,6 @@ function portable(db, notify = () => {}) {
     cancel()
     db.set('portable', null)
   }
-  return { handle, schedule, flush, detach }
+  return { handle, schedule, flush, detach, checkpoint }
 }
 module.exports = { portable, snapshot, fingerprint, load, write, describe, hash, markdown }

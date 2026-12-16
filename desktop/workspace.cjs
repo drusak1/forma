@@ -27,6 +27,7 @@ function reconcileNotes(dir, profile) {
         s.file = { base: s.note, at: Date.now() }
       } else if (base !== null && s.note === base) {
         s.note = value
+        s.noteAt = Date.now()
         s.file = { base: value, at: Date.now() }
       } else conflicts.push(s.name)
     } catch {
@@ -88,6 +89,7 @@ function workspace(db, backup) {
     const key = changed ? write(dir, fp, { ...next, at }) : fp.key
     db.transaction(() => {
       if (replace && signature(previous) !== signature(next)) db.set('undo', previous)
+      if (replace && signature(previous) !== signature(next)) db.set('weeklyAuto', false)
       db.set('personal', next.personal)
       db.set('model', next.model)
       db.set('folder', dir)

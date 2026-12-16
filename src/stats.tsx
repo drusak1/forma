@@ -1,3 +1,4 @@
+import type { Schedule } from './schedule.ts'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, PencilLine, ArrowUpRight } from 'lucide-react'
 import {
@@ -85,6 +86,8 @@ export function Goals({
   )
 }
 type Props = {
+  schedule?: Schedule
+  editWeek: (week: string) => void
   map: boolean
   subjects: Subject[]
   entries: Entry[]
@@ -95,13 +98,30 @@ type Props = {
   open: (chat: string) => void
   activeId?: string
 }
-export function Calendar({ map, subjects, entries, today, day, setDay, edit, open, activeId }: Props) {
+export function Calendar({
+  schedule,
+  editWeek,
+  map,
+  subjects,
+  entries,
+  today,
+  day,
+  setDay,
+  edit,
+  open,
+  activeId,
+}: Props) {
   const [filter, set] = useState(''),
     subject = subjects.find((s) => s.id === filter),
     sums = totals(entries, filter)
   const dates = range(7).map((i) => shift(monday(day), i)),
     first = shift(monday(today), -52 * 7),
     cells = range(371).map((i) => shift(first, i))
+  const slots =
+    schedule?.slots.filter(
+      (t) => (!filter || t.subject === filter) && subjects.some((s) => s.id === t.subject && !s.archived),
+    ) || []
+  const planned = (i: number) => slots.filter((t) => t.day === i)
   const items = entries.filter((e) => !filter || e.subject === filter).flatMap(split)
   const total = sum((map ? cells : dates).map((d) => sums[d] || 0))
   const info = subject && weekStats(subject, day, entries)
@@ -202,6 +222,11 @@ export function Calendar({ map, subjects, entries, today, day, setDay, edit, ope
                   })}
                 </div>
                 <small>{sums[d] ? duration(sums[d]) : '—'}</small>
+                {planned(i).length > 0 && (
+                  <small className="planned">
+                    План · {planned(i).reduce((n, t) => n + t.minutes, 0)} мин
+                  </small>
+                )}
               </button>
             ))}
           </div>
@@ -219,6 +244,29 @@ export function Calendar({ map, subjects, entries, today, day, setDay, edit, ope
             </button>
           )}
         </header>
+        {!map && (
+          <div className="calendar-agenda">
+            {planned(dates.indexOf(day)).map((t) => {
+              const ms = items
+                .filter((x) => x.date === day && x.subject === t.subject)
+                .reduce((n, x) => n + x.ms, 0)
+              return (
+                <small key={t.subject}>
+                  По плану · {subjects.find((s) => s.id === t.subject)?.name} · {Math.floor(ms / minute)} /{' '}
+                  {t.minutes} мин
+                  {ms >= t.minutes * minute ? ' · Время набрано' : day < today ? ' · Пропущено' : ''}
+                </small>
+              )
+            })}
+            {dates[0] >= monday(today) &&
+              dates[0] <= shift(monday(today), 7) &&
+              subjects.some((s) => !s.archived) && (
+                <button className="link" onClick={() => editWeek(dates[0])}>
+                  {schedule ? 'Изменить неделю' : 'Составить неделю'}
+                </button>
+              )}
+          </div>
+        )}
         {items
           .filter((x) => x.date === day)
           .map((x) => {

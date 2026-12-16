@@ -1,0 +1,96 @@
+.practice {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.practice header svg,
+.practice-tabs [aria-pressed='true'] {
+  color: var(--accent);
+}
+.practice-tabs,
+.proposal .row {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.practice-tabs button {
+  font-size: 13px;
+  color: var(--muted);
+}
+.practice-tabs [aria-pressed='true'] {
+  background: var(--light);
+}
+.skill-scroll,
+.practice-list {
+  max-height: 340px;
+  overflow: auto;
+}
+.skill-scroll table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+.skill-scroll td,
+.skill-scroll th {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--edge);
+  text-align: center;
+}
+.skill-scroll th {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+}
+.skill-scroll tr > :first-child {
+  text-align: left;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+.skill-dot {
+  height: 26px;
+  width: 26px;
+  border-radius: 50%;
+  font-weight: 650;
+}
+.skill-dot:hover {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.level-3 {
+  background: #dbf6ed;
+  color: #0c7859;
+}
+.level-2 {
+  background: #fff1cf;
+  color: #90550b;
+}
+.level-1 {
+  background: #f3e5ff;
+  color: #8546ab;
+}
+.level-0 {
+  background: #ffeaef;
+  color: #a62346;
+}
+.practice-source,
+.proposal {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.practice-source select {
+  font-size: 13px;
+  width: 0;
+}
+.agent-choice {
+  padding: 10px 0;
+  display: grid;
+  gap: 5px;
+}
+.agent-choice select {
+  min-width: 0;
+  font-size: 13px;
+}
+.practice details .rich {
+  max-height: 270px;
+  overflow: auto;
+}

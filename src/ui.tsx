@@ -25,7 +25,15 @@ export function Modal({ title, children, close }: { title: string; children: Rea
     return () => el.close()
   }, [])
   return (
-    <dialog ref={ref} onCancel={close}>
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        // React also dispatches cancel to parent dialogs. Escape closes only the top dialog.
+        e.stopPropagation()
+        e.preventDefault()
+        close()
+      }}
+    >
       <header>
         <h2>{title}</h2>
         <button className="icon" aria-label="Закрыть" onClick={close}>
@@ -36,7 +44,7 @@ export function Modal({ title, children, close }: { title: string; children: Rea
     </dialog>
   )
 }
-export function Rich({ text }: { text: string }) {
+export function Rich({ text, links = true }: { text: string; links?: boolean }) {
   return (
     <div className="rich">
       <Markdown
@@ -50,7 +58,7 @@ export function Rich({ text }: { text: string }) {
             </div>
           ),
           a: ({ href, children }) =>
-            href?.startsWith('https://') ? (
+            links && href?.startsWith('https://') ? (
               <button className="link" onClick={() => action('link', href)}>
                 {children}
               </button>

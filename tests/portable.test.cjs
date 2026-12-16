@@ -26,8 +26,16 @@ function profile() {
         plans: [{ week: day, minutes: 30, days: 4 }],
         method: { goal: 'применять', text: 'Задачи' },
         steps: [
-          { id: stepId, track: 'Раздел', title: 'Тема', done: true, partial: 50 },
-          { id: uid(), track: 'Раздел', title: 'Второй этап', short: 'Этап 2', done: false, after: [stepId] },
+          { id: stepId, track: 'Раздел', title: 'Тема', done: true, partial: 50, creditedBy: chat },
+          {
+            id: uid(),
+            track: 'Раздел',
+            title: 'Второй этап',
+            short: 'Этап 2',
+            done: false,
+            after: [stepId],
+            graphHint: { short: 'Этап', links: [{ id: stepId, why: 'База для практики' }] },
+          },
         ],
       },
     ],
@@ -267,4 +275,159 @@ test('workspace checks individual note files before loading; protects both sides
   assert.ok(w.warning)
   assert.equal(a.db.get('personal').subjects[0].note, 'Mac')
   assert.equal(fs.readFileSync(file, 'utf8'), 'Obsidian')
+})
+test('version history validates new fields and can recover a deleted course, then undo locally', (t) => {
+  const p = profile(),
+    s = p.subjects[0]
+  p.digests = [{ week: day, at: 1, ms: 60000, lessons: 1, text: 'This week', final: true }]
+  s.readings[0].versions = [{ title: 'first', body: 'v1', at: 10 }]
+  s.readings[0].pinned = true
+  const a = setup(t, undefined, p)
+  a.checkpoint()
+  a.checkpoint(true)
+  const versions = a.handle('history').versions
+  assert.equal(versions.length, 1)
+  a.enable()
+  assert.match(fs.readFileSync(a.file('md'), 'utf8'), /This week/)
+  a.db.set('personal', empty())
+  a.db.set('folder', null)
+  assert.ok(a.handle('recover', versions[0]).restored)
+  assert.deepEqual(a.db.get('personal'), p)
+  assert.ok(a.handle('undo', { at: a.db.get('undo').at }).restored)
+  assert.deepEqual(a.db.get('personal'), empty())
+})
+test('subject evidence and proposals survive SQLite export; reject forged or unrelated turns', (t) => {
+  const p = profile(),
+    s = p.subjects[0],
+    c = p.chats[0]
+  c.messages.push({ role: 'user', content: 'Example' })
+  c.observation = { through: 2, final: true, status: 'ready' }
+  s.attempts = [
+    {
+      id: uid(),
+      chat: c.id,
+      slot: 0,
+      turn: 2,
+      date: day,
+      task: 'T',
+      skill: 'skill',
+      result: 2,
+      reason: 'evidence',
+      error: 'index',
+      axes: [1],
+    },
+  ]
+  s.proposals = [{ turn: 2, chat: c.id, text: 'rule' }]
+  const a = setup(t, undefined, p)
+  a.checkpoint()
+  assert.ok(a.enable().backup.enabled)
+  assert.match(fs.readFileSync(a.file('md'), 'utf8'), /skill/)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+  s.attempts[0].turn = 1
+  a.db.set('personal', p)
+  assert.throws(() => a.checkpoint(true), /missing evidence/)
+})
+test('series changes, lesson style and reading position round-trip with the portable profile', (t) => {
+  const p = profile(),
+    s = p.subjects[0]
+  s.mode = 'lecture'
+  s.change = { stepId: s.steps[0].id, key: 'key', skill: 'skill', at: 10 }
+  p.coachOff = true
+  p.chats[0].mode = 'exam'
+  p.chats[0].budget = 30
+  p.chats[0].challenge = { key: 'key', task: 't', skill: 's', kind: 'mixed' }
+  s.articles = [
+    {
+      id: uid(),
+      title: 'Article',
+      authors: 'A',
+      pdf: true,
+      url: 'https://example.org',
+      index: 1,
+      read: [0],
+      sections: [
+        { text: 'part A', page: 1 },
+        { text: 'part B', page: 2 },
+      ],
+      history: [{ index: 1, question: 'Question', answer: 'Answer', quote: 'part B', at: 3 }],
+      lab: { seed: 2, size: 32, predict: 'Test', revealed: true },
+    },
+  ]
+  const a = setup(t, undefined, p)
+  assert.ok(a.enable().backup.enabled)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+  s.articles[0].index = 10
+  a.db.set('personal', p)
+  assert.throws(() => a.checkpoint(true))
+})
+test('optional schedules round trip and reject dangling subjects, duplicate days and invalid weeks', () => {
+  const { snapshot } = require('../desktop/portable.cjs'),
+    p = profile(),
+    db = store(':memory:')
+  const t = { day: 1, subject: p.subjects[0].id, minutes: 30 },
+    w = { week: '2026-12-14', limits: Array(7).fill(60), slots: [t] }
+  try {
+    db.set('personal', { ...p, schedules: [w] })
+    assert.deepEqual(snapshot(db).personal.schedules, [w])
+    for (const row of [
+      { ...w, slots: [t, t] },
+      { ...w, week: '2026-12-15' },
+      { ...w, slots: [{ ...t, subject: uid() }] },
+      { ...w, limits: [30] },
+    ]) {
+      db.set('personal', { ...p, schedules: [row] })
+      assert.throws(() => snapshot(db))
+    }
+  } finally {
+    db.close()
+  }
+})
+test('interview report persists only for finished sessions and needs real answer citations', () => {
+  const { snapshot } = require('../desktop/portable.cjs'),
+    db = store(':memory:'),
+    p = profile()
+  const c = {
+    id: uid(),
+    subject: p.subjects[0].id,
+    date: day,
+    title: 'Mock',
+    fresh: true,
+    mode: 'interview',
+    draft: '',
+    messages: [
+      { role: 'assistant', content: 'Q' },
+      { role: 'user', content: 'Text' },
+    ],
+    outcome: 0,
+    interview: {
+      scenario: 'pair1',
+      guided: false,
+      adaptive: false,
+      hints: [],
+      skipped: [],
+      report: {
+        summary: 'Done',
+        feedback: [{ number: 1, quote: 'Text', strength: 'ok', improve: 'test' }],
+        next: ['again'],
+      },
+    },
+  }
+  try {
+    p.chats.push(c)
+    db.set('personal', p)
+    assert.deepEqual(snapshot(db).personal.chats.at(-1), c)
+    c.interview.report.feedback[0].quote = 'fake'
+    db.set('personal', p)
+    assert.throws(() => snapshot(db))
+    delete c.outcome
+    c.messages.pop()
+    db.set('personal', p)
+    assert.throws(() => snapshot(db))
+  } finally {
+    db.close()
+  }
 })

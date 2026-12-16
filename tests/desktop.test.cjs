@@ -40,3 +40,22 @@ test('stream accepts only completed replies', async () => {
   assert.equal(await textStream(new Response(part + 'data: {"type":"response.completed"}\n\n').body), 'шаг')
   await assert.rejects(() => textStream(new Response(part).body))
 })
+test('response meter reads final token counts and never invents usage', async () => {
+  const rows = []
+  for (const usage of [
+    undefined,
+    { input_tokens: -1, output_tokens: 2 },
+    { input_tokens: 25, output_tokens: 4, input_tokens_details: { cached_tokens: 9 }, secret: 'private' },
+  ]) {
+    const stream = new Response(
+      'data: ' +
+        JSON.stringify({
+          type: 'response.completed',
+          response: { usage, output: [{ content: [{ type: 'output_text', text: 'ok' }] }] },
+        }) +
+        '\n',
+    ).body
+    assert.equal(await textStream(stream, undefined, (t) => rows.push(t)), 'ok')
+  }
+  assert.deepEqual(rows, [{ input: 25, output: 4, cached: 9 }])
+})
