@@ -6,7 +6,7 @@
 
 > **Forma source · 0.9.2** — Apple Silicon, Russian-language interface. Try the demo without an AI account.
 
-**Published Mac build (0.9.0):** [DMG](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.dmg) · [ZIP](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.zip) · [SHA-256 checksums](https://github.com/drusak1/forma/releases/download/v0.9.0/SHA256SUMS.txt) · [Release notes](https://github.com/drusak1/forma/releases/tag/v0.9.0)
+**Published Mac build (0.9.2):** [DMG](https://github.com/drusak1/forma/releases/download/v0.9.2/Forma-0.9.2-macOS-arm64.dmg) · [ZIP](https://github.com/drusak1/forma/releases/download/v0.9.2/Forma-0.9.2-macOS-arm64.zip) · [SHA-256 checksums](https://github.com/drusak1/forma/releases/download/v0.9.2/SHA256SUMS.txt) · [Release notes](https://github.com/drusak1/forma/releases/tag/v0.9.2)
 
 **macOS security:** this build uses an ad-hoc signature, not an Apple Developer ID, and is not notarized. macOS may block it. Verify the source and checksum before opening. If in doubt, build from source instead.
 
@@ -44,7 +44,7 @@ Say you want to get better at technical interviews. You solve a problem on your 
 
 On an Apple Silicon Mac, download the DMG above or unpack the ZIP. Quit any running copy before upgrading. Keep a backup of your Forma profile and linked Obsidian folder. Drag **Forma.app** to **Applications**. No Node.js installation is required for the packaged app.
 
-To verify a download, run `shasum -a 256 Forma-0.9.0-macOS-arm64.dmg` in the download directory and compare the result with the matching line in `SHA256SUMS.txt`. Substitute the ZIP filename if needed.
+To verify a download, run `shasum -a 256 Forma-0.9.2-macOS-arm64.dmg` in the download directory and compare the result with the matching line in `SHA256SUMS.txt`. Substitute the ZIP filename if needed.
 
 ### Build from source instead
 
@@ -65,6 +65,7 @@ For your own course, choose **Создать предмет** (create subject), 
 
 Forma has no application backend. It stores study data in a local SQLite database. You can use manual plans, time tracking and saved notes without connecting an AI account.
 
+- **Diary and Oura:** sleep and activity sync is optional. When folder storage is enabled, diary entries and imported Oura data are included in the unencrypted profile and daily notes. Keep the folder private. Automatic knowledge-map exports are opt-in.
 - **Optional folder storage:** choose a dedicated private folder, for example inside your Obsidian vault. Forma maintains portable SQLite and JSON snapshots, a Markdown overview and linked notes. These files include conversations and drafts **in plain text**. Keep them out of public repositories. Use a single writer; this is not live multi-device sync.
 - **AI requests:** the app sends relevant conversation history, goals, learning context and selected material excerpts to OpenAI. Google document refreshes contact Google. Article imports contact the selected public site; publication searches send the edited query to Crossref. Article text is stored in the study profile. Asking about a passage sends the selected text (or the current section), title, location, question, subject and goal to OpenAI. The local source paths, document connection settings and ChatGPT credentials are excluded from portable snapshots. Never attach a folder containing secrets.
 - **Limitations:** a tutor can misjudge proficiency or lose track of a quotation when source excerpts change. Check important claims against the original. Study time measures timer intervals, not screen activity.
