@@ -1,6 +1,7 @@
-import { LabButton, suggestedLab } from './Workshop.tsx'
+import { chapterIndex, extraTopics } from './connections.ts'
+import { LabButton } from './Workshop.tsx'
 import { LessonFiles } from './LessonFiles.tsx'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BookOpen, PencilLine, Play, RotateCcw } from 'lucide-react'
 import { dateText, type State, type Subject, type Step, type Chat, type Due } from './domain.ts'
 import type { Attempt } from './learning.ts'
@@ -46,6 +47,10 @@ export function TopicPanel({
   edit: () => void
 }) {
   const step = focus.step
+  const extras = extraTopics(step, subject.steps || []).filter(
+    ({ step: t }) => !related.some((n) => n.step.id === t.id),
+  )
+  const links = useMemo(() => chapterIndex(subject).fromStep(step), [subject, step])
   const history = topicHistory(db, subject, step)
   const { attempts, errors, due, articles, readings } = history
   const pending = history.chats.find(
@@ -55,8 +60,8 @@ export function TopicPanel({
   const [sections, showSections] = useState<{ title: string; text: string }[]>()
   const latest = readings.find((r) => r.kind === 'lesson')
   const needsHelp = attempts[0] && attempts[0].result < 3
-  const openReading = async (id: string) => {
-    const result = await action('reading-open', { subject: subject.id, id })
+  const openReading = async (id: string, section?: number) => {
+    const result = await action('reading-open', { subject: subject.id, id, section })
     warn(result.error || '')
   }
   return (
@@ -156,7 +161,18 @@ export function TopicPanel({
             </button>
           )
         })}
-        {!related.length && <small>Связей нет. Любую тему можно начать сразу.</small>}
+        {!!extras.length && (
+          <>
+            <small>По смыслу · не меняет порядок занятий</small>
+            {extras.map(({ step: t, reason }) => (
+              <button type="button" className="topic-relative extra" key={t.id} onClick={() => go(t.id)}>
+                <b>↔ {t.short || t.graphHint?.short || t.title}</b>
+                <small>{reason}</small>
+              </button>
+            ))}
+          </>
+        )}
+        {!related.length && !extras.length && <small>Связей нет. Любую тему можно начать сразу.</small>}
       </div>
       <div>
         <header>
@@ -210,6 +226,17 @@ export function TopicPanel({
             )}
           </div>
         )}
+        {!!links.length && (
+          <div className="reading-connections">
+            <small>Из других тем</small>
+            {links.slice(0, 5).map((link) => (
+              <button className="link" key={link.id} onClick={() => openReading(link.id, link.section)}>
+                {link.title}
+                <small>{link.reason}</small>
+              </button>
+            ))}
+          </div>
+        )}
         {readArticle &&
           articles.map((a) => (
             <button className="link" key={a.id} onClick={() => readArticle({ id: a.id, stepId: step.id })}>
@@ -231,7 +258,7 @@ export function TopicPanel({
         {!readings.length && !articles.length && (
           <small>Здесь появятся конспекты и итоги занятий по теме.</small>
         )}
-        {suggestedLab(step.title) && <LabButton topic={step.title} label="Лаборатория темы" />}
+        <LabButton topic={step.title} />
         <TopicLab
           step={step}
           practice={subject.archived || step.practice ? undefined : (example) => study(step, false, example)}

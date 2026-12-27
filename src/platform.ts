@@ -52,11 +52,71 @@ export type VaultScan = {
   skipped: number
   rows: { token: string; name: string; attached: Record<string, string> }[]
 }
+export type AssistantContext = {
+  facts: string[]
+  notes: { name: string; text: string; truncated: boolean }[]
+  unavailable: string[]
+}
 export type Reply = {
+  oura?: {
+    connected: boolean
+    callback: string
+    last?: number
+    next?: number
+    problem?: string
+    busy?: boolean
+  }
+  finished?: string
+  morning?: { day: string; data: import('./journal.ts').OuraReport }
+  context?: AssistantContext
+  published?: boolean
+  draft?: {
+    summary: string
+    journal?: import('./journal.ts').Journal
+    where: string
+    day?: string
+    ticket: string
+    fileOnly: boolean
+  }
+  diary?: { label: string; status: 'empty' | 'local' | 'pending' | 'synced' | 'conflict' }
+  habitOptions?: {
+    label: string
+    exists: boolean
+    items: import('./strategy.ts').HabitOption[]
+    issues: string[]
+  }
+  vault?: { name: string; key: string; enabled: boolean; memories?: number }
+  inbox?: import('./knowledgeImport.ts').Inbox
+  audit?: import('./courseAudit.ts').Audit
+  found?: {
+    files: { id: string; name: string; snippet: string }[]
+    total: number
+    skipped: number
+    limited: boolean
+  }
+  prepared?: {
+    id: string
+    added: boolean
+    tasks?: import('./sheetTasks.ts').Sheet['tasks']
+    ref?: import('./homework.ts').HomeworkFile
+  }[]
+  ticket?: string
+  position?: number
+  total?: number
+  syncScan?: import('./assistant.ts').LibraryScan
+  syncStored?: boolean
+  setNames?: string[]
+  sheets?: import('./sheetTasks.ts').Sheet[]
+  lessonTasks?: import('./lessonDz.ts').LessonTask[]
+  homeworkFiles?: import('./homework.ts').HomeworkFile[]
   vaultScan?: VaultScan
   vaultResult?: { added: number; topics: number; duplicates: number }
   usage?: Usage
   handouts?: { id: string; name: string; role: string; pages?: number; text?: string; error?: string }[]
+  bookFile?: { hash: string; title: string; url?: string }
+  bookRange?: { token: string; length: number }
+  pdfFile?: { hash: string; bytes: Uint8Array; title: string; url?: string }
+  pdfBytes?: Uint8Array
   article?: import('./research.ts').Imported
   papers?: import('./research.ts').Source[]
   preview?: { image: string; checksum: string }
@@ -84,7 +144,10 @@ export type Reply = {
   sources?: Sources
   items?: ShelfItem[]
   generator?: Model & { effort: string }
+  body?: string
   lesson?: {
+    graphModes?: string[]
+    editionFormat?: 'complexity-1' | 'chapter-1'
     warnings?: string[]
     title: string
     intro: string

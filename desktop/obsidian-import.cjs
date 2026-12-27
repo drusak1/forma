@@ -1,3 +1,4 @@
+const { sensitive } = require('./vault-access.cjs')
 // A scan offers short-lived, subject-bound handles. Paths never come from the renderer.
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -47,7 +48,7 @@ function obsidianImport(db) {
     let visited = 0,
       skipped = 0
     async function walk(dir, depth) {
-      if (dir === blocked || (await fs.realpath(dir)) !== dir) return
+      if (sensitive(dir) || dir === blocked || (await fs.realpath(dir)) !== dir) return
       if (++visited > 500 || depth > 12) fail('Выбери папку конкретного предмета: слишком много подпапок.')
       const entries = await fs.readdir(dir, { withFileTypes: true })
       if (entries.some((e) => /^Forma\.(json|sqlite)$/i.test(e.name))) {
@@ -55,7 +56,8 @@ function obsidianImport(db) {
         return
       }
       for (const e of entries) {
-        if (e.name.startsWith('.') || e.isSymbolicLink() || ignored.test(e.name)) continue
+        if (e.name.startsWith('.') || e.isSymbolicLink() || ignored.test(e.name) || sensitive(e.name))
+          continue
         const file = path.join(dir, e.name)
         if (e.isDirectory()) {
           await walk(file, depth + 1)
@@ -84,6 +86,70 @@ function obsidianImport(db) {
       rows: rows.sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })),
     }
   }
+  // Check only direct siblings of unchanged, explicitly linked course practice PDFs.
+  // No recursion into the vault, no paths accepted from the renderer.
+  async function nearby(id) {
+    const s = subject(id),
+      dirs = new Set(),
+      linked = new Map(),
+      files = new Map(),
+      rows = []
+    let skipped = 0
+    for (const t of s.steps)
+      for (const item of db.get(key(id, t.id)) || []) {
+        if (!item.file) continue
+        linked.set(item.file, { ...linked.get(item.file), [t.id]: item.role })
+        if (
+          item.role === 'practice' &&
+          item.stamp &&
+          /\.pdf$/i.test(item.file) &&
+          item.stamp === (await signature(item.file).catch(() => null))
+        )
+          dirs.add(path.dirname(item.file))
+      }
+    const blocked = db.get('folder')
+    let number = 0
+    for (const root of dirs) {
+      if (
+        root === path.parse(root).root ||
+        root === blocked ||
+        (blocked && root.startsWith(blocked + path.sep)) ||
+        path.basename(root).startsWith('.') ||
+        (await fs.realpath(root)) !== root
+      )
+        continue
+      const entries = await fs.readdir(root, { withFileTypes: true })
+      if (entries.some((e) => /^Forma\.(json|sqlite)$/i.test(e.name))) continue
+      number++
+      for (const entry of entries) {
+        if (
+          !entry.isFile() ||
+          entry.name.startsWith('.') ||
+          !/[0-9]/.test(entry.name) ||
+          !/(?:problem|seminar|lecture|exercise|task|семинар|лекци|задач|упражнен)/iu.test(entry.name) ||
+          !/\.(?:pdf|md|txt)$/i.test(entry.name) ||
+          /(?:solution|answers?|ответ|решени)/iu.test(entry.name)
+        )
+          continue
+        const file = path.join(root, entry.name),
+          version = await stamp(file).catch(() => null)
+        if (!version) {
+          skipped++
+          continue
+        }
+        if (rows.length >= 500) fail('Слишком много материалов. Выбери папку конкретного курса.')
+        const token = randomUUID()
+        files.set(token, { file, version })
+        rows.push({
+          token,
+          name: `${number} · ${path.basename(root)}/${entry.name}`,
+          attached: linked.get(file) || {},
+        })
+      }
+    }
+    current = { id, token: randomUUID(), files, at: Date.now() }
+    return { vaultScan: { token: current.token, folder: `Папок практики: ${number}`, skipped, rows } }
+  }
   async function validate(row) {
     if (!row || (await stamp(row.file).catch(() => null)) !== row.version)
       fail('Файл изменился или перемещён. Открой папку заново.')
@@ -94,6 +160,7 @@ function obsidianImport(db) {
       return {}
     }
     subject(id)
+    if (op === 'obsidian-nearby') return nearby(id)
     if (op === 'obsidian-scan') {
       const folder = connected ? db.get('materials:' + id)?.folder : await pick()
       if (!folder && connected) fail('Папка не подключена.')

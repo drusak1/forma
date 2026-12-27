@@ -1,3 +1,4 @@
+import { PracticeRequest } from './PracticeRequest.tsx'
 import { MaterialFields, useMaterials } from './Materials.tsx'
 import { GenerationStatus } from './GenerationStatus.tsx'
 import { action } from './platform.ts'
@@ -246,6 +247,7 @@ export function Log({
   )
 }
 type FinishProps = {
+  chats: Chat[]
   generationName: string
   chat: Chat
   step?: Step
@@ -253,7 +255,7 @@ type FinishProps = {
   entries: Entry[]
   model: string
   today: string
-  submit: (c: Chat, due?: Due, completed?: Step, note?: string, next?: string) => void
+  submit: (c: Chat, due?: Due, completed?: Step, note?: string, next?: string, homework?: string) => void
 } & Close
 export function Finish(props: FinishProps) {
   const { chat, step, subject, entries, model, close } = props
@@ -261,6 +263,7 @@ export function Finish(props: FinishProps) {
     !!model &&
     chat.messages.some((m) => m.role === 'user') &&
     chat.messages.some((m) => m.role === 'assistant')
+  const [asking, wait] = useState(false)
   const [pending, busy] = useState(auto),
     [review, fill] = useState<Review>(),
     [error, fail] = useState('')
@@ -273,7 +276,7 @@ export function Finish(props: FinishProps) {
       const r = await action('ask', {
         model,
         purpose: 'wrapup',
-        messages: reviewRequest(chat, subject, entries, step),
+        messages: reviewRequest(chat, subject, entries, step, props.chats),
       })
       if (request.current !== id) return
       if (!r.answer) {
@@ -302,6 +305,7 @@ export function Finish(props: FinishProps) {
     <Modal
       title="Завершить занятие"
       close={() => {
+        if (asking) return
         cancel()
         close()
       }}
@@ -319,18 +323,31 @@ export function Finish(props: FinishProps) {
       ) : (
         <>
           {error && <p role="alert">{error} Можно заполнить вручную.</p>}
-          {auto && !review && (
+          {auto && !review && !asking && (
             <button className="link" onClick={generate}>
               Подготовить итог с ИИ
             </button>
           )}
-          <FinishForm {...props} review={review} />
+          <FinishForm {...props} review={review} asking={asking} wait={wait} />
         </>
       )}
     </Modal>
   )
 }
-function FinishForm({ chat, step, submit, today, review, entries }: FinishProps & { review?: Review }) {
+function FinishForm({
+  chat,
+  step,
+  submit,
+  today,
+  review,
+  entries,
+  subject,
+  model,
+  asking,
+  wait,
+}: FinishProps & { review?: Review; asking: boolean; wait: (v: boolean) => void }) {
+  const [assignment, edit] = useState(review?.homework || '')
+  const [customize, expand] = useState(false)
   const [result, set] = useState(review?.outcome ?? 0),
     [repeat, toggle] = useState(!!review?.repeat || (review?.outcome ?? 0) > 1)
   const report = timeReport({ ...chat, taskGroups: review?.taskGroups }, entries)
@@ -338,6 +355,7 @@ function FinishForm({ chat, step, submit, today, review, entries }: FinishProps 
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        if (asking) return
         const d = new FormData(e.currentTarget),
           title = text(d, 'title') || chat.title
         submit(
@@ -357,6 +375,7 @@ function FinishForm({ chat, step, submit, today, review, entries }: FinishProps 
           d.has('completed') ? step : undefined,
           text(d, 'note'),
           text(d, 'next'),
+          text(d, 'homework'),
         )
       }}
     >
@@ -421,6 +440,42 @@ function FinishForm({ chat, step, submit, today, review, entries }: FinishProps 
           <input name="next" defaultValue={review.next} maxLength={140} />
         </label>
       )}
+      {model &&
+        !chat.interview &&
+        chat.messages.length > 0 &&
+        !subject.homework?.some((t) => t.chatId === chat.id && t.source === 'agent') && (
+          <div className="hw-practice">
+            {!customize ? (
+              <button type="button" className="link" onClick={() => expand(true)}>
+                {assignment ? 'Уточнить домашку' : 'Попросить домашку'}
+              </button>
+            ) : (
+              <PracticeRequest
+                lesson={{ ...chat, summary: review?.summary, taskGroups: review?.taskGroups }}
+                subject={subject}
+                model={model}
+                text={assignment}
+                change={edit}
+                pending={asking}
+                wait={wait}
+              />
+            )}
+            {(review?.homework || customize) && (
+              <label>
+                Домашка от ИИ · один пункт на строку. Очисти, чтобы пропустить
+                <textarea
+                  name="homework"
+                  rows={3}
+                  maxLength={6000}
+                  minLength={8}
+                  disabled={asking}
+                  value={assignment}
+                  onChange={(e) => edit(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+        )}
       {review?.note && (
         <label>
           В конец конспекта · очисти, чтобы пропустить
@@ -453,7 +508,9 @@ function FinishForm({ chat, step, submit, today, review, entries }: FinishProps 
           </label>
         </>
       )}
-      <button className="primary">Сохранить итог</button>
+      <button className="primary" disabled={asking || (!!assignment.trim() && assignment.trim().length < 8)}>
+        Сохранить итог
+      </button>
     </form>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, ChevronLeft, ChevronRight, Paperclip } from 'lucide-react'
 import Markdown from 'react-markdown'
 import math from 'remark-math'
@@ -17,7 +17,19 @@ export function Badge({ s, index }: { s: Subject; index: number }) {
     </span>
   )
 }
-export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Modal({
+  title,
+  children,
+  close,
+  variant,
+  leading,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+  variant?: 'profile'
+  leading?: ReactNode
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current!
@@ -27,6 +39,8 @@ export function Modal({ title, children, close }: { title: string; children: Rea
   return (
     <dialog
       ref={ref}
+      className={variant === 'profile' ? 'profile-dialog' : undefined}
+      aria-label={variant ? title : undefined}
       onCancel={(e) => {
         // React also dispatches cancel to parent dialogs. Escape closes only the top dialog.
         e.stopPropagation()
@@ -35,6 +49,7 @@ export function Modal({ title, children, close }: { title: string; children: Rea
       }}
     >
       <header>
+        {leading}
         <h2>{title}</h2>
         <button className="icon" aria-label="Закрыть" onClick={close}>
           <X />
@@ -44,7 +59,7 @@ export function Modal({ title, children, close }: { title: string; children: Rea
     </dialog>
   )
 }
-export function Rich({ text, links = true }: { text: string; links?: boolean }) {
+export const Rich = memo(function Rich({ text, links = true }: { text: string; links?: boolean }) {
   return (
     <div className="rich">
       <Markdown
@@ -71,7 +86,7 @@ export function Rich({ text, links = true }: { text: string; links?: boolean }) 
       </Markdown>
     </div>
   )
-}
+})
 export function Stack() {
   const [n, set] = useState(0)
   const frames = [[3], [3, 2], [3, 2, 1], [3, 2, 1, 0], [3, 2, 1], [3, 2], [3], []][n]

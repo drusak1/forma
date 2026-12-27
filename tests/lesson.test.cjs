@@ -36,3 +36,16 @@ test('lesson tolerates nullable fields, formatting, unescaped quotes and invalid
   assert.equal(fixed.warnings.length, 2)
   assert.throws(() => parseLesson(JSON.stringify({ ...note, steps: [] })), /steps/)
 })
+
+test('the main topic, not a passing mention, selects the offline experiment', () => {
+  const { prepareChapter } = require('../desktop/lesson-format.cjs')
+  const prepare = (title) =>
+    prepareChapter(
+      JSON.stringify({ ...note, title, sections: [{ title: 'Временная сложность BFS', text: 'Пример' }] }),
+    ).lesson
+  assert.deepEqual(prepare('BFS: временная сложность и очередь').graphModes, ['bfs'])
+  assert.deepEqual(prepare('Неориентированные графы').graphModes, ['base'])
+  assert.equal(prepare('Битовый массив').editionFormat, 'chapter-1')
+  assert.equal(prepare('График синуса').graphModes, undefined)
+  assert.equal(prepare('Асимптотика на интервью').editionFormat, 'complexity-1')
+})

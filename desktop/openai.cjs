@@ -85,7 +85,26 @@ async function inference(headers, data, generator, controller, progress, usage) 
   }
   if (data.routed && data.effort) body.reasoning = { effort: data.effort }
   if (special && generator) body.reasoning = { effort: generator.effort }
+  if (data.purpose === 'stick')
+    body.text = {
+      format: {
+        type: 'json_schema',
+        name: 'stick',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: {
+            text: { type: 'string' },
+            score: { type: ['integer', 'null'], enum: [0, 1, 2, null] },
+          },
+          required: ['text', 'score'],
+          additionalProperties: false,
+        },
+      },
+    }
   if (data.purpose === 'lesson') body.text = { format: lessonFormat }
+  if (data.purpose === 'plan' && ['planner', 'review'].includes(data.operatorFormat))
+    body.text = { format: require('./operator-format.cjs')[data.operatorFormat] }
   let timer,
     expired = false,
     lastUpdate = 0

@@ -32,7 +32,11 @@ export function weekFacts(db: State, week: string, entries: Entry[]) {
   const reviews = db.due
     .filter((d) => !d.done && d.date <= dates[6])
     .sort((a, b) => a.date.localeCompare(b.date))
-  return { dates, usedMs, activity, reviews }
+  const available = (subject: string, date: string) => {
+    const p = db.journal?.priorities?.[subject]
+    return !p || p.mode === 'active' || p.mode === 'focus' || (!!p.until && date > p.until)
+  }
+  return { dates, usedMs, activity, reviews, available }
 }
 type Facts = ReturnType<typeof weekFacts>
 export function remaining(slot: Slot, facts: Facts) {
@@ -89,7 +93,13 @@ export function suggestWeek(
         const options = facts.dates
           .flatMap((date, i) => {
             const cost = g.minutes * minute - activity[i]
-            if (date < today || days.includes(i) || cost <= 0 || used[i] + cost > limits[i] * minute)
+            if (
+              !facts.available(g.subject, date) ||
+              date < today ||
+              days.includes(i) ||
+              cost <= 0 ||
+              used[i] + cost > limits[i] * minute
+            )
               return []
             const gap = Math.min(7, ...days.map((n) => Math.abs(i - n)))
             const review = due.length && i >= due[0] ? 40 - 3 * (i - due[0]) : 0

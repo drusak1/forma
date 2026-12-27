@@ -157,3 +157,29 @@ test('fallback only on explicit unsupported schema; no automatic repeat for disc
   )
   assert.equal(calls, 2)
 })
+test('planner and review use separate strict response formats', async (t) => {
+  const network = globalThis.fetch
+  t.after(() => (globalThis.fetch = network))
+  const formats = []
+  globalThis.fetch = async (_, opt) => {
+    formats.push(JSON.parse(opt.body).text.format)
+    return new Response(
+      'data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}',
+    )
+  }
+  const { inference } = require('../desktop/openai.cjs')
+  for (const operatorFormat of ['planner', 'review'])
+    await inference(
+      {},
+      { model: 'fake', messages: [], purpose: 'plan', operatorFormat },
+      undefined,
+      new AbortController(),
+    )
+  const a = require('node:assert/strict')
+  a.deepEqual(
+    formats.map((f) => f.name),
+    ['forma_operator', 'forma_review'],
+  )
+  a(formats.every((f) => f.strict && f.schema.additionalProperties === false))
+  a.deepEqual(formats[1].schema.required, ['ok', 'issue'])
+})

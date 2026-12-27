@@ -1,3 +1,4 @@
+import { TaskLink } from './TaskSets.tsx'
 import { TutorApproach } from './TutorApproach.tsx'
 import type { Style } from './tutor.ts'
 import { useMemo, useState } from 'react'
@@ -60,6 +61,7 @@ export function LessonRail({
   const next = plan.slice(step ? plan.indexOf(step) + 1 : 0).find((t) => !t.done)
   const hasAssessment = step?.done || step?.partial !== undefined || !!chat.progress
   const covered = step?.done ? 100 : Math.max(step?.partial || 0, chat.progress?.topic || 0)
+  const [fileError, fileWarn] = useState('')
   const current = chat.messages.at(-1)
   const task = chat.outcome === undefined && current?.role === 'assistant' && current.task
   const readings =
@@ -83,6 +85,43 @@ export function LessonRail({
                 : 'Вне плана'}
         </small>
         <h3>{step?.title || chat.title}</h3>
+        {step &&
+          !chat.fresh &&
+          subject.homework
+            ?.filter((h) => h.lessonIds?.includes(step.id))
+            .map((h) => (
+              <div key={h.id}>
+                <small>ДЗ · {h.done ? 'выполнено' : 'не выполнено'}</small>
+                <b>
+                  {h.items ? (
+                    h.items.map((row, i) => (
+                      <div key={i}>
+                        {row.done ? '✓ ' : ''}
+                        <TaskLink text={row.text} />
+                      </div>
+                    ))
+                  ) : (
+                    <TaskLink text={h.text} />
+                  )}
+                </b>
+                {h.files?.map((f) => (
+                  <button
+                    className="link"
+                    key={f.id}
+                    onClick={async () => {
+                      const r = await action(/\.pdf$/i.test(f.name) ? 'homework-open-pdf' : 'homework-show', {
+                        subject: subject.id,
+                        id: f.id,
+                      })
+                      fileWarn(r.error || '')
+                    }}
+                  >
+                    {/\.pdf$/i.test(f.name) ? 'Открыть PDF' : 'В Finder'} · {f.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+        {fileError && <small>{fileError}</small>}
         {step && !chat.fresh && (
           <>
             {hasAssessment ? (

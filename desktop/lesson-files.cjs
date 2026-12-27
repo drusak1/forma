@@ -1,3 +1,4 @@
+const { sensitive } = require('./vault-access.cjs')
 // Local references only. The renderer never supplies a filesystem path or document text.
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -16,7 +17,14 @@ function validRole(role) {
 async function fileItem(file, role = 'theory') {
   const real = await fs.realpath(file),
     stat = await fs.stat(real)
-  if (!/\.(md|txt|pdf)$/i.test(real) || !stat.isFile() || stat.size > 12 * 1024 * 1024)
+  if (
+    sensitive(real) ||
+    sensitive(file) ||
+    stat.nlink > 1 ||
+    !/\.(md|txt|pdf)$/i.test(real) ||
+    !stat.isFile() ||
+    stat.size > 12 * 1024 * 1024
+  )
     fail('Выбери MD, TXT или короткий PDF до 12 МБ.')
   const entry = { id: randomUUID(), file: real, role: validRole(role), name: path.basename(real) }
   if (/\.pdf$/i.test(real)) {
@@ -31,8 +39,10 @@ async function fileItem(file, role = 'theory') {
   return entry
 }
 async function readItem(item, document) {
+  if (sensitive(item.file)) fail('Личные материалы недоступны на занятии.')
   if (item.clip) {
-    if (!document || document.link !== item.clip.link || !document.text) fail('Документ отключён.')
+    if (!document || sensitive(document.file) || document.link !== item.clip.link || !document.text)
+      fail('Документ отключён.')
     const { start, end } = item.clip,
       body = document.text
     const low = body.indexOf(start),
@@ -43,7 +53,13 @@ async function readItem(item, document) {
   }
   if (item.text) return [{ text: item.text, offset: 0 }]
   if (item.pages) {
-    if ((await signature(item.file)) !== item.stamp) fail('PDF изменился. Прикрепи его заново.')
+    const stamp = await signature(item.file)
+    if (stamp !== item.stamp) {
+      // Device identifiers can change on remount. Serve only the already saved pages,
+      // not a new unverified extraction. Inode, size and modification time must agree.
+      if (stamp.split(':').slice(1, 4).join(':') !== item.stamp?.split(':').slice(1, 4).join(':'))
+        fail('PDF изменился. Прикрепи его заново.')
+    }
     return item.pages.map((text, i) => ({ text: text.trim(), page: i + 1, offset: 0 })).filter((x) => x.text)
   }
   const stat = await fs.lstat(item.file)
@@ -124,6 +140,7 @@ function lessonFiles(db) {
     if (!files.length && db.get(key(id, step.id)) === null && doc.linked && mode === 'theory') {
       for (const a of subject.articles || []) {
         if (
+          a.pdfHash ||
           a.stepId !== step.id ||
           a.sections.some((s) => /^Страница PDF \d+\s*$/mu.test(s.text)) ||
           a.sections.at(-1)?.page > 24

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Database, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { action, type Reply } from './platform.ts'
-export function VaultProfile({ blocked }: { blocked: boolean }) {
+export function VaultProfile({ blocked, folder }: { blocked: boolean; folder: string }) {
   const [result, set] = useState<Reply>({}),
     [busy, wait] = useState(false)
   const b = result.backup,
@@ -21,44 +21,54 @@ export function VaultProfile({ blocked }: { blocked: boolean }) {
     void run('status')
   }, [])
   return (
-    <section className="vault-card">
-      <header className="row">
-        <Database size={17} />
-        <h3>Данные в папке</h3>
-        <button className="icon" title="Проверить копию" disabled={busy} onClick={() => run('status')}>
-          <RefreshCw />
-        </button>
-      </header>
-      <small>
-        Предметы, чаты, конспекты, планы, повторения и время. Файлы в папке не зашифрованы. Вход ChatGPT и
-        демо не переносятся. Для переноса достаточно Forma.sqlite или Forma.json.
-      </small>
+    <section className="profile-block">
+      <h3>Рабочая папка</h3>
+      <div className="profile-path">{folder}</div>
       {result.error && <div role="alert">{result.error}</div>}
-      {b && (
-        <>
-          {b.at !== undefined && (
-            <div className="vault-preview">
-              <b>
-                {b.source} · {new Date(b.at).toLocaleString('ru-RU')}
-              </b>
-              <span>
-                Предметов: {b.subjects?.length} · Чатов: {b.chats} · Записей времени: {b.entries}
-              </span>
-              <small>{b.subjects?.join(' · ')}</small>
-            </div>
+      <div className="profile-block info-panel">
+        <b role="status" className={b?.enabled ? 'profile-good' : ''}>
+          {busy
+            ? 'Проверяю папку…'
+            : b?.enabled
+              ? 'Автосохранение включено'
+              : b
+                ? 'Автосохранение остановлено'
+                : 'Не удалось проверить папку'}
+        </b>
+        {b?.at !== undefined && <p>Копия в папке: {new Date(b.at).toLocaleString('ru-RU')}</p>}
+        {b && !b.enabled && (
+          <small>Проверь подключение через «Сменить папку». Данные на Mac сохраняются.</small>
+        )}
+        {b?.degraded && (
+          <small role="alert">Один из файлов копии недоступен. Проверь содержимое папки.</small>
+        )}
+        <div className="row">
+          {b?.enabled && (
+            <button className="primary" disabled={busy} onClick={() => run('enable')}>
+              Сохранить сейчас
+            </button>
           )}
-          {b.enabled ? (
-            <>
-              <small>Профиль и конспекты сохраняются автоматически.</small>
-              <button className="outline" disabled={busy} onClick={() => run('enable')}>
-                Сохранить сейчас
-              </button>
-            </>
-          ) : (
-            <small>Запись остановлена. Проверь папку через «Сменить папку».</small>
-          )}
-        </>
-      )}
+          <button className="outline" disabled={busy} onClick={() => run('status')}>
+            <RefreshCw /> Проверить копию
+          </button>
+        </div>
+        <small>Здесь проверяется файл на Mac, а не отправка изменений в Git.</small>
+      </div>
+      <details>
+        <summary>Что сохраняется в папке</summary>
+        <p>
+          Предметы, чаты, конспекты, планы, дневник, повторения и время. Входы в ChatGPT и Oura и демо-профиль
+          не переносятся. Файлы в папке не зашифрованы.
+        </p>
+        {b?.at !== undefined && (
+          <div className="vault-preview">
+            <b>
+              {b.source} · предметов: {b.subjects?.length} · чатов: {b.chats} · записей времени: {b.entries}
+            </b>
+            <small>{b.subjects?.join(' · ')}</small>
+          </div>
+        )}
+      </details>
       {undo && (
         <button className="link" disabled={busy || blocked} onClick={() => run('undo')}>
           Вернуть профиль до восстановления · {new Date(undo).toLocaleString('ru-RU')}
@@ -68,6 +78,42 @@ export function VaultProfile({ blocked }: { blocked: boolean }) {
         <small>Чтобы восстановить профиль, поставь таймер на паузу и дождись ответа преподавателя.</small>
       )}
     </section>
+  )
+}
+function Transfer({ blocked }: { blocked: boolean }) {
+  const [busy, wait] = useState(false),
+    [message, show] = useState('')
+  async function run(op: 'create' | 'restore') {
+    if (busy || blocked) return
+    wait(true)
+    show('')
+    const r = await action('transfer', { op })
+    show(r.error || r.value || '')
+    wait(false)
+  }
+  return (
+    <div className="profile-block">
+      <h3>Перенос на другой Mac</h3>
+      <p>
+        Профиль, дневник, PDF, файлы домашки, материалы уроков и подключённые учебные заметки. Папка не
+        зашифрована. Храни её на защищённом диске вне Git.
+      </p>
+      <div className="row">
+        <button disabled={busy || blocked} className="outline" onClick={() => run('create')}>
+          Создать копию с файлами
+        </button>
+        <button disabled={busy || blocked} className="link" onClick={() => run('restore')}>
+          Открыть копию на новом Mac
+        </button>
+      </div>
+      <small>
+        На новом Mac выбери «Пока только на Mac» и открой копию до добавления своих данных. Входы и
+        подключения настрой заново.
+      </small>
+      {(busy || message) && (
+        <p role="status">{busy ? 'Проверяю и копирую файлы. Не закрывай Forma…' : message}</p>
+      )}
+    </div>
   )
 }
 export function BackupHistory({ blocked }: { blocked: boolean }) {
@@ -89,19 +135,23 @@ export function BackupHistory({ blocked }: { blocked: boolean }) {
     if (r.error) fail(r.error)
   }
   return (
-    <details>
-      <summary>Резервные копии на этом Mac</summary>
+    <section className="profile-block">
+      <Transfer blocked={blocked} />
+      <h3>Версии на этом Mac</h3>
       <small>
         До 10 версий · раз в сутки при сохранении и перед удалением. Восстановление переключит Forma на
-        локальное хранение.
+        локальное хранение. PDF из сохранённых версий могут оставаться на диске после удаления карточки.
       </small>
+      {history.error && <div role="alert">{history.error}</div>}
+      {history.versions?.length === 0 && <p>Здесь появятся копии после сохранения профиля.</p>}
+      {blocked && <small>Для восстановления останови таймер и дождись завершения запросов.</small>}
       {history.undo && (
         <button className="link" disabled={blocked} onClick={() => restore(history.undo!)}>
           Отменить восстановление
         </button>
       )}
       {history.versions?.map((v) => (
-        <div className="row" key={v.key}>
+        <div className="row version-row" key={v.key}>
           <div className="flex">
             {new Date(v.at).toLocaleString('ru-RU')}
             <small>
@@ -114,6 +164,6 @@ export function BackupHistory({ blocked }: { blocked: boolean }) {
         </div>
       ))}
       {error && <small role="alert">{error}</small>}
-    </details>
+    </section>
   )
 }

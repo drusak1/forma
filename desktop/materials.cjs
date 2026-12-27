@@ -1,3 +1,4 @@
+const { sensitive } = require('./vault-access.cjs')
 // Only the desktop process knows local paths and Google links. Neither travels in a portable profile.
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -133,7 +134,7 @@ async function localDocument(file) {
   return decode(await fs.readFile(file))
 }
 async function notes(root, exclude, cached) {
-  if ((await fs.realpath(root)) !== root || root === exclude)
+  if ((await fs.realpath(root)) !== root || root === exclude || sensitive(root))
     throw problem('Выбери отдельную папку с учебными заметками, не хранилище Forma.')
   const files = []
   let visited = 0,
@@ -143,7 +144,7 @@ async function notes(root, exclude, cached) {
     if (depth > 12 || ++visited > 500)
       throw problem('Слишком много папок. Выбери раздел конкретного предмета.')
     for (const ent of await fs.readdir(dir, { withFileTypes: true })) {
-      if (ent.name.startsWith('.') || ent.isSymbolicLink()) continue
+      if (sensitive(ent.name) || ent.name.startsWith('.') || ent.isSymbolicLink()) continue
       const file = path.join(dir, ent.name)
       if (ent.isDirectory()) await walk(file, depth + 1)
       else if (
@@ -194,7 +195,19 @@ function materials(db, { now = Date.now, download = loadURL, index = library() }
     pending = new Map()
   const key = (id) => 'materials:' + id
   const empty = () => ({})
-  const read = (id) => db.get(key(id)) || empty()
+  const read = (id) => {
+    const c = db.get(key(id)) || empty()
+    if (sensitive(c.file)) {
+      for (const k of ['file', 'text', 'history', 'at', 'retry']) delete c[k]
+      c.error = 'Личный документ исключён из учебных материалов.'
+    }
+    if (sensitive(c.folder)) {
+      delete c.folder
+      c.count = 0
+      c.folderError = 'Личная папка исключена из учебных материалов.'
+    }
+    return c
+  }
   function view(c) {
     return {
       linked: c.linked,
@@ -217,6 +230,8 @@ function materials(db, { now = Date.now, download = loadURL, index = library() }
     check(id)
     const real = await fs.realpath(file),
       ticket = randomUUID()
+    if (sensitive(real) || sensitive(file) || (kind !== 'folder' && (await fs.lstat(real)).nlink > 1))
+      throw problem('Для занятий выбери учебный источник без личных данных.')
     let result = {}
     if (kind === 'folder') {
       const { docs, skipped } = await notes(real, db.get('folder'))
@@ -386,7 +401,7 @@ function materials(db, { now = Date.now, download = loadURL, index = library() }
   const cacheKey = (chat) => 'excerpts:' + chat
   const revision = (id) => {
     const books = index.books(id),
-      rev = read(id).revision || 'local'
+      rev = 'privacy2:' + (read(id).revision || 'local')
     return books.length ? rev + ':' + digest(JSON.stringify(books.map((b) => b.stamp))) : rev
   }
   function remembered(id, chat) {
@@ -511,7 +526,7 @@ function materials(db, { now = Date.now, download = loadURL, index = library() }
     status,
   }
 }
-module.exports = { materials, loadURL, notes, exportURL, week }
+module.exports = { localDocument, materials, loadURL, notes, exportURL, week }
 function attachSources(messages, extra) {
   if (extra.ranked)
     extra = { obsidian: extra.obsidian, document: extra.document, notesUnavailable: extra.notesUnavailable }

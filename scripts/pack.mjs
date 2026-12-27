@@ -7,7 +7,10 @@ const stage = '.stage'
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(stage)
 for (const name of ['desktop', 'dist', 'node_modules/jose', 'node_modules/zod', 'node_modules/jsonrepair'])
-  cpSync(name, `${stage}/${name}`, { recursive: true })
+  cpSync(name, `${stage}/${name}`, {
+    recursive: true,
+    filter: (src) => !/(?:^|\/)client_secret[^/]*\.json$/i.test(src),
+  })
 const { devDependencies, overrides, ...manifest } = pkg
 writeFileSync(stage + '/package.json', JSON.stringify(manifest))
 const [dir] = await packager({

@@ -17,7 +17,7 @@ export function Agents({
 }) {
   return (
     <fieldset className="source-fields" disabled={disabled}>
-      <legend>Преподаватель и помощники</legend>
+      <legend>Разбор практики и помощники</legend>
       <label>
         Когда анализировать практику
         <select
@@ -30,8 +30,8 @@ export function Agents({
         </select>
       </label>
       <small>
-        Наблюдатель делает дополнительный запрос к OpenAI с фрагментом переписки и итогом. Не меняет оценки,
-        программу или правила. Вручную — в разделе «Практика».
+        Для разбора в OpenAI отдельно отправляются фрагменты урока и итог. Оценки и программа не меняются.
+        Запустить вручную можно в разделе «Практика».
       </small>
       <details>
         <summary>Модели и уровень рассуждения</summary>
@@ -75,7 +75,7 @@ export function Agents({
                   ))}
                 </select>
               </div>
-              {role === 'tutor' && <small>Модель преподавателя выбирается в «Модель чата».</small>}
+              {role === 'tutor' && <small>Модель преподавателя выбирается в разделе «ChatGPT».</small>}
             </div>
           )
         })}

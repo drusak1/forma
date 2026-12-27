@@ -1,3 +1,4 @@
+import { useLessonDraft } from './DraftBuffer.tsx'
 import { approach } from './adaptation.ts'
 import type { Chat, Subject } from './domain.ts'
 import type { Attempt } from './learning.ts'
@@ -20,7 +21,8 @@ export function TutorApproach({
   style: (v: Style) => void
   now: number
 }) {
-  const plan = approach(s, chat, attempts, chat.draft, now)
+  const draft = useLessonDraft(chat.id, chat.draft)
+  const plan = approach(s, chat, attempts, draft, now)
   const hints = styleHints(s.style)
   return (
     <details className="rail-block tutor-approach">

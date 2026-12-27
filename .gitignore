@@ -11,6 +11,7 @@
 *~
 
 # Secrets and local environment
+client_secret*.json
 .env
 .env.*
 !.env.example

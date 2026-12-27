@@ -1,12 +1,13 @@
 import { LessonFiles } from './LessonFiles.tsx'
 import { useState } from 'react'
 import { Check, ChevronDown, Play, Plus, RotateCcw } from 'lucide-react'
-import type { Chat, Step, Subject } from './domain.ts'
+import { studySteps, type Chat, type Step, type Subject } from './domain.ts'
 import { routeStats, stepForChat } from './plan.ts'
 
 export function StudyPlan({
   subject,
   files,
+  clearFocus,
   chats,
   edit,
   start,
@@ -14,13 +15,15 @@ export function StudyPlan({
 }: {
   subject: Subject
   files?: boolean
+  clearFocus?: () => void
   chats: Chat[]
   edit: () => void
   start: (step: Step, pending?: Chat) => void
   toggle: (step: Step) => void
 }) {
   const [expanded, expand] = useState(false)
-  const steps = subject.steps || []
+  const original = subject.steps || []
+  const steps = studySteps(subject)
   const { done, total, percent, next } = routeStats(steps)
   const offset =
     expanded || total <= 5 ? 0 : Math.min(Math.max(steps.findIndex((x) => !x.done) - 1, 0), total - 5)
@@ -52,6 +55,16 @@ export function StudyPlan({
         </p>
       ) : (
         <>
+          {subject.focus?.length ? (
+            <div className="row">
+              <b>
+                Выбранный маршрут · {steps.length} из {original.length}
+              </b>
+              <button className="link" onClick={clearFocus}>
+                Вернуть полный план
+              </button>
+            </div>
+          ) : null}
           <div className="row plan-count">
             <span>
               Пройдено тем:{' '}
@@ -68,7 +81,7 @@ export function StudyPlan({
               : 'Все темы пройдены. Можно добавить новые или вернуться к практике.'}
           </small>
           <ol start={offset + 1}>
-            {visible.map((step, i) => {
+            {visible.map((step) => {
               const pending = unfinished.get(step.id)
               return (
                 <li key={step.id} className={'row ' + (step.done ? 'passed' : next === step ? 'next' : '')}>
@@ -79,7 +92,7 @@ export function StudyPlan({
                     aria-label={step.title}
                     onClick={() => toggle(step)}
                   >
-                    {step.done ? <Check /> : offset + i + 1}
+                    {step.done ? <Check /> : original.indexOf(step) + 1}
                   </button>
                   <div className="flex">
                     <small>

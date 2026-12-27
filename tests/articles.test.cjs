@@ -47,3 +47,58 @@ test(
     assert.match((await extract(pdf)).pages[0], /My example/)
   },
 )
+test('PDF store only serves referenced bytes, blocks a changed local copy, and removes only unreferenced files', async (t) => {
+  const fs = require('node:fs'),
+    path = require('node:path'),
+    dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'article-cache-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const articles = [],
+    db = { get: () => ({ subjects: [{ articles }] }) },
+    cache = require('../desktop/article-pdfs.cjs').articlePdfs(dir, db),
+    bytes = Buffer.from('%PDF-1.6'),
+    { hash } = cache.stage(bytes, 'Doc').pdfFile
+  const read = () => cache.handle({ op: 'pdf-read', hash })
+  assert.ok((await cache.handle({ op: 'pdf-read', hash: '../other' })).error)
+  assert.deepEqual(await cache.handle({ op: 'pdf-store', hash }), {})
+  assert.ok((await read()).error)
+  articles.push({ pdfHash: hash })
+  await cache.handle({ op: 'pdf-remove', hash })
+  assert.deepEqual((await read()).pdfBytes, bytes)
+  const file = path.join(dir, 'article-pdfs', hash + '.pdf')
+  fs.writeFileSync(file, 'modified')
+  assert.ok((await read()).error)
+  articles.pop()
+  await cache.handle({ op: 'pdf-remove', hash })
+  assert.equal(fs.existsSync(file), false)
+})
+test('book cache: range permissions, duplicate references, integrity and non-destructive removal', async (t) => {
+  const fs = require('node:fs'),
+    path = require('node:path'),
+    dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'book-cache-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const personal = { subjects: [{ readerBooks: [] }], readerBooks: [] },
+    cache = require('../desktop/reader-books.cjs').readerBooks(dir, { get: () => personal }),
+    file = path.join(dir, 'source.pdf')
+  fs.writeFileSync(file, '%PDF-1.6...')
+  const { hash } = (await cache.handle({ op: 'file' }, async () => file)).bookFile
+  const { token } = (await cache.handle({ op: 'open', hash })).bookRange
+  const read = (begin, end, id = token) => cache.handle({ op: 'range', token: id, begin, end })
+  assert.ok((await read(0, 5, 'wrong')).error)
+  assert.ok((await read(-1, 5)).error)
+  assert.ok((await read(0, 500)).error)
+  assert.equal((await read(0, 5)).pdfBytes.toString(), '%PDF-')
+  assert.deepEqual(await cache.handle({ op: 'store', hash }), {})
+  personal.subjects[0].readerBooks.push({ pdfHash: hash })
+  assert.equal((await read(0, 5)).pdfBytes.toString(), '%PDF-')
+  await cache.handle({ op: 'close', token })
+  assert.ok((await read(0, 5)).error)
+  await cache.handle({ op: 'remove', hash })
+  const saved = path.join(dir, 'reader-books', hash + '.pdf')
+  assert.ok(fs.existsSync(saved))
+  fs.writeFileSync(saved, 'changed')
+  assert.ok((await cache.handle({ op: 'open', hash })).error)
+  personal.subjects[0].readerBooks = []
+  await cache.handle({ op: 'remove', hash })
+  assert.equal(fs.existsSync(saved), false)
+  assert.equal(fs.readFileSync(file, 'utf8'), '%PDF-1.6...')
+})

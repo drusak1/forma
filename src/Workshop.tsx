@@ -6,7 +6,7 @@ import './workshop.css'
 
 const kinds = { descent: 'Градиентный спуск', window: 'Скользящее окно', words: 'Восстанови слово' }
 type Kind = keyof typeof kinds
-export function suggestedLab(text: string): Kind | undefined {
+function suggestedLab(text: string): Kind | undefined {
   if (/градиентн\S* спуск|gradient descent|learning rate/i.test(text)) return 'descent'
   if (/скользящ\S* окн|sliding window|longest substring without/i.test(text)) return 'window'
 }
@@ -193,7 +193,7 @@ function WindowLab() {
   )
 }
 function Words({ text }: { text: string }) {
-  const [source, edit] = useState(text.trim().slice(0, 1200) || 'Rano jadę do szkoły autobusem.'),
+  const [source, edit] = useState(text.trim().slice(0, 1200)),
     [i, choose] = useState(0),
     [answer, write] = useState(''),
     [feedback, check] = useState(''),
@@ -290,67 +290,37 @@ function Words({ text }: { text: string }) {
     </>
   )
 }
-export function Workshop({
-  topic,
-  source = '',
-  close,
-}: {
-  topic: string
-  source?: string
-  close: () => void
-}) {
-  const [kind, pick] = useState<Kind>(() => suggestedLab(topic) || suggestedLab(source) || 'words')
-  return (
-    <Modal title="Лаборатория" close={close}>
-      <section className="workbench">
-        <div className="row">
-          {(Object.keys(kinds) as Kind[]).map((k) => (
-            <button key={k} className="outline" aria-pressed={k === kind} onClick={() => pick(k)}>
-              {kinds[k]}
-            </button>
-          ))}
-        </div>
-        <small>Локальный тренажёр · без отправки в ИИ и без оценки урока. Результаты не сохраняются.</small>
-        {kind === 'descent' ? <Descent /> : kind === 'window' ? <WindowLab /> : <Words text={source} />}
-      </section>
-    </Modal>
-  )
-}
-export function LabButton({
-  topic,
-  source,
-  label = 'Лаборатория',
-}: {
-  topic: string
-  source?: string
-  label?: string
-}) {
-  const [selected, open] = useState<string>()
+export function LabButton({ topic, source, label }: { topic: string; source?: string; label?: string }) {
+  const [active, open] = useState<Kind>()
+  const model = suggestedLab(source || '') || suggestedLab(topic)
+  const text = source?.trim() || ''
+  const initial = model || (text ? 'words' : undefined)
+  if (!initial) return null
   return (
     <>
-      <button
-        className="link"
-        onMouseDown={(e) => {
-          if (e.button === 0 && e.currentTarget.closest('.assistant')) e.preventDefault()
-        }}
-        onClick={(e) => {
-          const sel = window.getSelection(),
-            block = e.currentTarget.closest('.assistant')?.querySelector('.rich')
-          const chosen =
-            block &&
-            sel?.anchorNode &&
-            sel.focusNode &&
-            block.contains(sel.anchorNode) &&
-            block.contains(sel.focusNode)
-              ? sel.toString().trim()
-              : ''
-          open(chosen || block?.textContent || source || '')
-        }}
-      >
+      <button className="link" onClick={() => open(initial)}>
         <FlaskConical />
-        {label}
+        {label || `Эксперимент · ${kinds[initial]}`}
       </button>
-      {selected !== undefined && <Workshop topic={topic} source={selected} close={() => open(undefined)} />}
+      {active && (
+        <Modal title={kinds[active]} close={() => open(undefined)}>
+          <section className="workbench">
+            {model && text && (
+              <div className="row">
+                {([model, 'words'] as Kind[]).map((k) => (
+                  <button key={k} className="outline" aria-pressed={active === k} onClick={() => open(k)}>
+                    {kinds[k]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <small>
+              Локальное упражнение · без отправки в ИИ и без оценки урока. Результаты не сохраняются.
+            </small>
+            {active === 'descent' ? <Descent /> : active === 'window' ? <WindowLab /> : <Words text={text} />}
+          </section>
+        </Modal>
+      )}
     </>
   )
 }

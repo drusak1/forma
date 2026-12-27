@@ -1,0 +1,141 @@
+dialog:has(.reader .pin-layout) {
+  width: min(1180px, 94vw);
+}
+.article-guide,
+.pin-index,
+.pin-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.article-guide .guide-toolbar {
+  gap: 4px;
+}
+.article-guide .guide-toolbar .flex {
+  min-width: 0;
+}
+.article-guide .paper-text {
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+.pin-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(295px, 1fr);
+  gap: 14px;
+}
+.marked-paper {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  user-select: text;
+  cursor: text;
+}
+.marked-paper mark {
+  color: inherit;
+  background: #fff0b6;
+  border-bottom: 1px solid #dca650;
+  cursor: pointer;
+  box-decoration-break: clone;
+}
+.marked-paper mark:hover,
+.marked-paper mark.highlight-active {
+  background: #dce7ff;
+  border-color: var(--accent);
+}
+.marked-paper mark:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.pin-rail,
+.pin-index {
+  max-height: 50vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 6px 6px 2px;
+}
+.pin-index {
+  max-height: 34vh;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--bg);
+}
+.pin-index > button,
+.pin-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  text-align: left;
+  gap: 4px;
+  padding: 6px;
+  min-width: 0;
+}
+.pin-index > button + button {
+  border-top: 1px solid var(--edge);
+}
+.pin-card {
+  margin-top: 8px;
+  align-content: start;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.pin-card.current {
+  border-color: #a6bcfa;
+  padding: 10px 12px;
+  box-shadow: 0 2px 6px #28418d0c;
+}
+.pin-card .rich {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pin-card .pin-quote {
+  font-size: 13px;
+  border-left: 3px solid var(--accent);
+  padding: 6px 8px;
+  max-height: 72px;
+  overflow: auto;
+  background: var(--light);
+}
+.pin-card button,
+.pin-index button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pin-label small {
+  color: #395abe;
+}
+.plain-toggle {
+  justify-self: start;
+}
+@media (max-width: 850px) {
+  .pin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pin-rail {
+    max-height: 42vh;
+  }
+  .article-guide .marked-paper {
+    max-height: 36vh;
+  }
+}
+
+.reader .guide-scope {
+  height: 38px;
+  flex-wrap: nowrap;
+  padding: 3px 8px 3px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--light);
+}
+
+.guide-scope span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,3 +1,4 @@
+import { studySteps } from './domain.ts'
 import { useState } from 'react'
 import { dateText, type State, type Subject } from './domain.ts'
 import { results } from './learning.ts'
@@ -31,7 +32,7 @@ export function Coach({
 }) {
   const [preview, set] = useState(false),
     [kind, choose] = useState<Kind>(r.kind)
-  const next = s.steps?.find((t) => !t.done),
+  const next = studySteps(s).find((t) => !t.done),
     suggestion = { ...r, kind }
   return (
     <section className="hero coach">

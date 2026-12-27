@@ -96,3 +96,26 @@ test('a stale scan, removed topic, demo profile, or exceeded limit causes no par
   await assert.rejects(scan())
   assert.equal(db.get(key(id, step)), null)
 })
+test('practice neighbours are limited to verified direct practice folders', async (t) => {
+  const { db, id, step, file, run } = fixture(t),
+    { signature } = require('../desktop/books.cjs')
+  const first = file('problems_1.pdf')
+  for (const name of [
+    'problems_1.pdf',
+    'problems_2.pdf',
+    'problems_2_solutions.pdf',
+    'Lecture 2.pdf',
+    'Private_3.pdf',
+  ])
+    fs.writeFileSync(file(name), '%PDF')
+  fs.mkdirSync(file('nested'))
+  fs.writeFileSync(file('nested/problems_3.pdf'), '%PDF')
+  fs.symlinkSync(file('Private_3.pdf'), file('problems_4.pdf'))
+  const invoke = async () => (await run({ op: 'obsidian-nearby' })).vaultScan.rows
+  assert.deepEqual(await invoke(), [])
+  db.set(key(id, step), [{ id: uid(), file: first, role: 'practice', stamp: await signature(first) }])
+  const names = (await invoke()).map((v) => path.basename(v.name)).sort()
+  assert.deepEqual(names, ['Lecture 2.pdf', 'problems_1.pdf', 'problems_2.pdf'])
+  fs.appendFileSync(first, 'changed')
+  assert.deepEqual(await invoke(), [])
+})

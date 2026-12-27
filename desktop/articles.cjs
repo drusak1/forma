@@ -9,6 +9,7 @@ const { join, basename } = require('node:path')
 const { tmpdir } = require('node:os')
 const exec = promisify(execFile)
 const maxBytes = 12 * 1024 * 1024
+const maxLocalPdf = 64 * 1024 * 1024
 const excluded = new BlockList()
 for (const range of [
   '0.0.0.0/8',
@@ -49,8 +50,8 @@ function sourceURL(input) {
     url.pathname.match(/^\/(?:abs|pdf)\/(\d{4}\.\d{4,5}(?:v\d+)?)(?:\.pdf)?\/?$/)?.[1]
   return id ? new URL('https://arxiv.org/pdf/' + id) : url
 }
-async function download(input) {
-  const signal = AbortSignal.timeout(24000)
+async function download(input, { limit = maxBytes, consume } = {}) {
+  const signal = AbortSignal.timeout(consume ? 120000 : 24000)
   let url = sourceURL(input)
   for (let i = 0; i < 5; i++) {
     // Pin one verified public IPv4 address for each hop, preserving TLS hostname checks.
@@ -76,10 +77,11 @@ async function download(input) {
       url = sourceURL(new URL(res.headers.location, url).href)
       continue
     }
-    if (res.statusCode !== 200 || Number(res.headers['content-length']) > maxBytes) {
+    if (res.statusCode !== 200 || Number(res.headers['content-length']) > limit) {
       res.destroy()
       throw Error('http')
     }
+    if (consume) return consume(res, url.href)
     const chunks = []
     let n = 0
     for await (const part of res) {
@@ -189,7 +191,8 @@ function citations(json) {
     })
     .slice(0, 5)
 }
-async function articles(data, pick) {
+const isPdf = (b) => b.subarray(0, 5).toString() === '%PDF-'
+async function articles(data, pick, stage) {
   try {
     if (data.op === 'search') {
       const query = String(data.query || '')
@@ -203,6 +206,7 @@ async function articles(data, pick) {
     }
     if (data.op === 'link') {
       const { bytes, type, url } = await download(data.url)
+      if (stage && isPdf(bytes)) return stage(bytes, basename(new URL(url).pathname).slice(0, 250), url)
       return {
         article: {
           ...(await extract(bytes, type)),
@@ -214,17 +218,21 @@ async function articles(data, pick) {
       const file = await pick()
       if (!file) return {}
       const stat = await fs.lstat(file)
-      if (!stat.isFile() || stat.size > maxBytes || !/\.(pdf|txt|md)$/i.test(file)) throw Error('file')
-      return { article: await extract(await fs.readFile(file), '', basename(file)) }
+      const limit = stage && /\.pdf$/i.test(file) ? maxLocalPdf : maxBytes
+      if (!stat.isFile() || stat.size > limit || !/\.(pdf|txt|md)$/i.test(file)) throw Error('file')
+      const bytes = await fs.readFile(file)
+      if (bytes.length > limit) throw Error('size')
+      if (stage && isPdf(bytes)) return stage(bytes, basename(file))
+      return { article: await extract(bytes, '', basename(file)) }
     }
   } catch {
     return {
       error:
         data.op === 'search'
           ? 'Crossref недоступен. Проверь подключение.'
-          : 'Текст не извлечён. Нужен открытый HTTPS-источник или текстовый PDF, TXT, MD до 12 МБ, 400 страниц и 400 000 знаков. Можно вставить фрагмент вручную.',
+          : 'Не удалось открыть источник. Нужен локальный PDF до 64 МБ либо открытый HTTPS-адрес, TXT или MD до 12 МБ. Можно вставить фрагмент вручную.',
     }
   }
   return { error: 'Неизвестный формат.' }
 }
-module.exports = { articles, sourceURL, extract, citations, allowed }
+module.exports = { download, articles, sourceURL, extract, citations, allowed }

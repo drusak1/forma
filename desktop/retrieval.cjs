@@ -1,3 +1,4 @@
+const { sensitive } = require('./vault-access.cjs')
 const { DatabaseSync } = require('node:sqlite')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
@@ -135,13 +136,14 @@ function library(filename = ':memory:') {
     sql("SELECT meta FROM files WHERE sid=? AND k LIKE 'book:%'")
       .all(sid)
       .map((r) => JSON.parse(r.meta))
-  async function addBook(sid, file) {
+  async function addBook(sid, file, restoredId) {
+    if (sensitive(file)) throw Error('private')
     const stamp = await signature(file),
       prior = books(sid).find((b) => b.file === file)
     if (prior?.stamp === stamp) return prior
     const pages = await readPDF(file)
     if ((await signature(file)) !== stamp) throw Error('changed')
-    const id = prior?.id || randomUUID(),
+    const id = prior?.id || restoredId || randomUUID(),
       meta = {
         id,
         stamp,
@@ -158,7 +160,14 @@ function library(filename = ':memory:') {
   }
   async function resolve(sid, id, page) {
     const b = books(sid).find((b) => b.id === id)
-    if (!b || !Number.isInteger(page) || page < 1 || page > b.pages || (await signature(b.file)) !== b.stamp)
+    if (
+      !b ||
+      sensitive(b.file) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > b.pages ||
+      (await signature(b.file)) !== b.stamp
+    )
       throw Error('unavailable')
     return b.file
   }
@@ -184,7 +193,7 @@ function library(filename = ':memory:') {
     const result = []
     for (const b of books(sid)) {
       try {
-        if ((await signature(b.file)) !== b.stamp) continue
+        if (sensitive(b.file) || (await signature(b.file)) !== b.stamp) continue
       } catch {
         continue
       }
@@ -202,7 +211,7 @@ function library(filename = ':memory:') {
   }
   async function search(sid, docs, query, { chat, subject, includeLinked, plan = false } = {}) {
     if (chat?.fresh) return []
-    const articles = includeLinked ? (subject?.articles || []).filter((a) => a.stepId) : []
+    const articles = includeLinked ? (subject?.articles || []).filter((a) => a.stepId && !a.pdfHash) : []
     const step = subject?.steps?.find((t) => t.id === chat?.stepId)
     const related = articles.filter((a) => step && a.stepId === step.id)
     sync(sid, docs, articles)

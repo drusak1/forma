@@ -40,6 +40,7 @@ function workspace(db, backup) {
   let selected = db.get('folder'),
     prompt = null,
     warning = ''
+  if (db.get('profile') == null) db.set('profile', 'personal')
   if (!db.get('personal')) db.set('personal', blank())
   const folderMode = () => db.get('workspace') === 'folder'
   function candidate(dir) {
@@ -120,7 +121,17 @@ function workspace(db, backup) {
       if (remoteChanged && !localChanged && signature(current) !== signature(value)) {
         // A previously paired folder may have received a different profile or an older snapshot.
         const ids = new Set(value.personal.subjects.map((s) => s.id))
-        if (current.personal.subjects.some((s) => !ids.has(s.id)) || !state.at || value.at <= state.at)
+        const bookIds = (p) =>
+          [...(p.readerBooks || []), ...p.subjects.flatMap((s) => s.readerBooks || [])].map((b) => b.id)
+        const books = new Set(bookIds(value.personal))
+        const articles = new Set(value.personal.looseArticles?.map((a) => a.id))
+        if (
+          bookIds(current.personal).some((id) => !books.has(id)) ||
+          current.personal.looseArticles?.some((a) => !articles.has(a.id)) ||
+          current.personal.subjects.some((s) => !ids.has(s.id)) ||
+          !state.at ||
+          value.at <= state.at
+        )
           return preview(selected, 'В папке другая версия. Проверь её перед открытием.')
       }
       connect(selected, fp, value, remoteChanged && !localChanged)

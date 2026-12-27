@@ -48,7 +48,7 @@ test('task boundary, separate reasoning, manual approval and subject memory surv
             answer:
               n === 1
                 ? 'Сравни соседей.\n<!--forma-task: Exercise-->'
-                : `Верно.\n<forma-progress>{"completedTurns":[${2 * n - 1}]}</forma-progress>`,
+                : `Верно.\n<!--forma-progress>{"completedTurns":[${2 * n - 1}]}</forma-progress>`,
           }
         }
         return orig(e, t, d)
@@ -57,6 +57,7 @@ test('task boundary, separate reasoning, manual approval and subject memory surv
     const count = () => app.evaluate(() => (globalThis as any).observers)
     await page.reload()
     await click('Настройки профиля')
+    await click('Обучение')
     await page.getByLabel('Когда анализировать практику').selectOption('task')
     await page.getByText('Модели и уровень рассуждения').click()
     await page.getByLabel('Рассуждение · Наблюдатель').selectOption('low')
@@ -74,6 +75,8 @@ test('task boundary, separate reasoning, manual approval and subject memory surv
     expect(await count()).toHaveLength(0)
     await send('Сравнить на одном проходе')
     await expect.poll(count).toEqual([['sol', 'low']])
+    await expect(page.locator('.messages')).not.toContainText('completedTurns')
+    await expect(page.locator('.messages')).not.toContainText('forma-progress')
     await page.getByTitle('Пауза', { exact: true }).click()
     await click('Алгоритмы')
     await expect(page.locator('.practice')).toContainText('Linear scan')
@@ -94,6 +97,7 @@ test('task boundary, separate reasoning, manual approval and subject memory surv
     await click('Алгоритмы')
     await expect(page.getByLabel('Linear scan · Применение · Самостоятельно')).toBeVisible()
     await click('Настройки профиля')
+    await click('Обучение')
     await page.getByLabel('Когда анализировать практику').selectOption('lesson')
     await click('Закрыть')
     await click('Продолжить')

@@ -1648,3 +1648,42 @@ main.chat {
   margin-top: 5px;
   font-size: 12px;
 }
+.reading-connections {
+  margin: 6px 0 10px;
+  padding-left: 12px;
+  border-left: 2px solid #a6dace;
+}
+.reading-connections summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #146459;
+}
+.reading-connections button.link {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  margin: 6px 0;
+}
+.reading-connections small {
+  display: block;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.topic-panel button.topic-relative.extra {
+  background: #effbf7;
+  color: #146459;
+}
+aside {
+  overflow: hidden;
+}
+.side-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+aside > .account,
+aside > .demo {
+  flex-shrink: 0;
+}

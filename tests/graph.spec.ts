@@ -206,3 +206,85 @@ test('graph 0.4 · offline lab, history, latest notebook chapter and resuming a 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('chapter and graph cross-links jump to the right section without changing progress', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'forma-links-'))
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, FORMA_TEST_DIR: dir } })
+  try {
+    const p = await app.firstWindow()
+    p.setDefaultTimeout(5200)
+    const click = (name: string) => p.getByRole('button', { name, exact: true }).first().click()
+    await click('Пока только на Mac')
+    await p.getByText('С чего начнём?').waitFor()
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async (url) => {
+        ;(globalThis as any).opened = url
+      }
+    })
+    await p.evaluate(() => {
+      const uid = () => crypto.randomUUID()
+      const steps = ['Асимптотика', 'BFS', 'Алгоритм Дейкстры'].map((title) => ({
+        id: uid(),
+        title,
+        track: 'Задачи',
+        done: false,
+        after: [],
+      }))
+      const readings = steps.slice(0, 2).map(({ id: stepId, title }, i) => ({
+        id: uid(),
+        title,
+        at: 1 + i,
+        stepId,
+        kind: 'lesson',
+        body: JSON.stringify({
+          title,
+          intro: 'Начало',
+          sections: [
+            { title: 'Пример', text: 'Введение' },
+            { title: i ? 'Очередь' : 'Графы: обход BFS', text: 'Граф' },
+          ],
+          steps: ['a', 'b'],
+          quiz: [{ question: '?', choices: ['a', 'b'], correct: 0, why: 'a' }],
+        }),
+      }))
+      ;(window as any).forma.state('personal', {
+        version: 1,
+        subjects: [
+          {
+            id: uid(),
+            name: 'Тест переходов',
+            goal: 'Тест',
+            source: '',
+            note: '',
+            rule: '',
+            plans: [],
+            steps,
+            readings,
+          },
+        ],
+        chats: [],
+        entries: [],
+        due: [],
+        rule: '',
+      })
+    })
+    await p.reload()
+    await click('Тест переходов')
+    const first = p.locator('.library .reading-item').first()
+    await first.locator('.reading-connections summary').click()
+    await first.locator('.reading-connections button').click()
+    const opened = () => app.evaluate(() => (globalThis as any).opened)
+    await expect.poll(opened).toMatch(/^file:.*\.html#s1$/)
+    await click('Граф обучения')
+    await click('2. BFS')
+    const panel = p.locator('.topic-panel')
+    await expect(panel.locator('.reading-connections')).toContainText('Графы: обход BFS')
+    await panel.locator('.topic-relative.extra').filter({ hasText: 'Дейкстры' }).click()
+    await expect(panel.locator('h3').first()).toHaveText('Алгоритм Дейкстры')
+    await expect(p.locator('.graph-links > path')).toHaveCount(0)
+    await expect(p.locator('.graph-view > header')).toContainText('Пройдено 0 из 3')
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,168 @@
+.jr .row,
+.jr header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.jr .jr-habit,
+.jr-answer {
+  background: linear-gradient(110deg, #f1f7f4, #f8fafc);
+  padding: 16px;
+  border-radius: 13px;
+  display: grid;
+  gap: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jr small {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #5e7086;
+}
+.jr .jr-alert {
+  color: #884813;
+  background: #fff6e8;
+  padding: 12px;
+  border-radius: 10px;
+}
+.jr-start {
+  display: grid;
+  gap: 12px;
+}
+.jr-start header {
+  margin: 0;
+}
+.jr .jr-field,
+.jr label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.jr textarea,
+.jr input,
+.jr select {
+  width: 100%;
+  min-width: 0;
+  line-height: 1.6;
+}
+.jr input[type='date'] {
+  width: auto;
+}
+.jr .jr-field textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+.jr .jr-line {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0 2px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.jr .jr-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  gap: 14px;
+}
+.jr-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.jr-grid button {
+  background: #f2f5fa;
+  color: #57627d;
+  font-variant-numeric: tabular-nums;
+}
+.jr-grid [data-mark='full'] {
+  background: #ceefdf;
+  color: #14624b;
+}
+.jr-grid [data-mark='mini'] {
+  background: #fff0bd;
+  color: #704d17;
+}
+.jr-grid [data-mark='miss'] {
+  background: #ffe5d9;
+  color: #90351e;
+}
+.jr-grid [data-mark='skip'] {
+  text-decoration: line-through;
+}
+.jr-grid [aria-current='date'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.jr details {
+  padding: 8px 0;
+}
+.jr summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 6px 0;
+}
+.jr .jr-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f2f6fa;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.jr .jr-file small {
+  display: block;
+}
+.day-ratings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+.rating-block {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+.rating-block .row,
+.rating-week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rating-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.rating-scale button {
+  padding: 7px 0;
+}
+.rating-bars {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 20px;
+}
+.rating-bars span {
+  display: block;
+  width: 7px;
+  border-radius: 4px;
+  background: var(--blue);
+}
+.jr .oura-brief {
+  margin: 0;
+  line-height: 1.55;
+  max-width: 76ch;
+  color: inherit;
+}
+.jr .oura-details > div {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+}

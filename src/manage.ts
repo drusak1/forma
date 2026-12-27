@@ -21,6 +21,33 @@ export function removeRows(db: State, subject: string, ids?: string[]): State {
   const lost = new Set(db.due.filter((d) => !due.includes(d)).map((d) => d.id))
   return {
     ...db,
+    ...(db.journal
+      ? {
+          journal: {
+            ...db.journal,
+            priorities:
+              whole && db.journal.priorities
+                ? Object.fromEntries(Object.entries(db.journal.priorities).filter(([id]) => id !== subject))
+                : db.journal.priorities,
+            connections: db.journal.connections?.filter(
+              (link) =>
+                ![link.from, link.to].some((key) => {
+                  const [kind, owner, id] = key.split(':')
+                  return owner === subject && (whole || (kind === 'lesson' && removed.has(id)))
+                }),
+            ),
+            cards: db.journal.cards
+              ?.filter((c) => !whole || c.subject !== subject)
+              .map((c) => (c.chat && removed.has(c.chat) ? { ...c, chat: undefined } : c)),
+            routines: db.journal.routines?.map((r) =>
+              whole && r.subject === subject ? { ...r, subject: undefined } : r,
+            ),
+            ratings: db.journal.ratings
+              ?.filter((x) => !whole || !x.key.startsWith(subject + ':'))
+              .map((x) => (x.chat && removed.has(x.chat) ? { ...x, chat: undefined } : x)),
+          },
+        }
+      : {}),
     ...(whole && db.schedules
       ? {
           schedules: db.schedules.map((w) => ({ ...w, slots: w.slots.filter((t) => t.subject !== subject) })),

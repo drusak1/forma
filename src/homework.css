@@ -1,0 +1,140 @@
+dialog:has(.hw-board) {
+  width: min(590px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+.hw-board .hw-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.hw-board label,
+.hw-board select,
+.hw-reminder span {
+  min-width: 0;
+}
+.hw-board .hw-sources button {
+  flex: 1;
+  justify-content: center;
+}
+.hw-board .hw-sources [aria-pressed='true'] {
+  color: #2843be;
+  background: #eaf0ff;
+  border-color: #96abff;
+}
+.hw-board .hw-task {
+  border-top: 1px solid #e1e6f1;
+  padding-top: 14px;
+}
+.hw-task p,
+.hw-suggestion p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.hw-board button.link {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.hw-task b,
+.hw-reminder strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.hw-board .hw-task label {
+  cursor: pointer;
+}
+.hw-suggestion {
+  padding: 14px;
+  background: #eef4ff;
+  border-radius: 12px;
+}
+.hw-reminder.card {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  padding: 14px 18px;
+  width: 100%;
+  font-size: 14px;
+}
+.hw-reminder span {
+  flex: 1;
+}
+.hw-reminder small {
+  display: block;
+  margin-top: 3px;
+}
+.hw-overdue {
+  color: #ae3d19;
+}
+.hw-summary {
+  white-space: pre-wrap;
+  background: #f2f5fc;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.hw-parts {
+  padding: 10px 14px;
+  background: #f1f5ff;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.hw-parts ol {
+  padding-left: 22px;
+  max-height: 132px;
+  overflow: auto;
+  margin: 8px 0;
+}
+.hw-checklist {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.hw-checklist label.row {
+  margin-top: 7px;
+  align-items: flex-start;
+}
+.hw-checklist input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.hw-checklist input:checked + span {
+  color: #576578;
+  text-decoration: line-through;
+}
+.hw-checklist details {
+  font-size: 13px;
+  margin: 6px 0;
+}
+.hw-request {
+  display: grid;
+  gap: 12px;
+  background: #f2f5fc;
+  padding: 14px;
+  border-radius: 12px;
+}
+.hw-request .row {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.hw-request small {
+  line-height: 1.45;
+}
+.hw-request [role='alert'] {
+  color: #ae3d19;
+}
+.hw-request .link {
+  font-size: 13px;
+}
+.hw-practice textarea[name='homework'] {
+  field-sizing: content;
+  max-height: 36vh;
+}
+.hw-practice > .hw-request + label,
+.hw-practice > button + label {
+  margin-top: 10px;
+}

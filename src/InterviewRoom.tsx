@@ -1,3 +1,4 @@
+import { DraftBuffer } from './DraftBuffer.tsx'
 import { useState } from 'react'
 import { ArrowUpRight, MessagesSquare, Timer, CheckCircle2 } from 'lucide-react'
 import { cases, tracks, type Track } from './interviewCases.ts'
@@ -203,7 +204,7 @@ export function InterviewRoom(props: Props) {
   const job = 'interview:' + c.id,
     locked = blocked || !!subject.archived || !!c.archived
   function patch(fields: Partial<Chat>) {
-    apply((d) => ({ ...d, chats: d.chats.map((x) => (x.id === c.id ? { ...x, ...fields } : x)) }))
+    return apply((d) => ({ ...d, chats: d.chats.map((x) => (x.id === c.id ? { ...x, ...fields } : x)) }))
   }
   async function submit(op: 'submit' | 'skip' | 'finish') {
     if (locked || !active || closed) return
@@ -337,58 +338,65 @@ export function InterviewRoom(props: Props) {
                   Открыть подсказку
                 </button>
               ))}
-            <textarea
-              key={index}
-              className={test.track === 'coding' ? 'mock-code' : ''}
-              aria-label="Ответ кандидата"
-              disabled={locked || !active}
-              maxLength={12000}
-              spellCheck={false}
-              placeholder={
-                test.track === 'coding' ? 'Объясни идею или вставь код. Код не исполняется.' : 'Твой ответ…'
-              }
-              value={c.draft}
-              onChange={(e) => patch({ draft: e.target.value })}
-            />
-            <small>
-              Черновик сохраняется · {c.draft.length} / 12 000{m.adaptive ? ' · Выбор уточнений с ИИ' : ''}
-            </small>
-            {notice && <small role="status">{notice}</small>}
-            {loading === job ? (
-              <div className="row">
-                <p role="status">Выбираю уточнение…</p>
-                <button className="link" onClick={() => void action('cancel')}>
-                  Продолжить локально
-                </button>
-              </div>
-            ) : active ? (
-              <footer>
-                <button className="link" disabled={locked} onClick={() => show(true)}>
-                  Завершить досрочно
-                </button>
-                <div className="flex" />
-                {!c.draft.trim() && (
-                  <button className="outline" disabled={locked} onClick={() => void submit('skip')}>
-                    Пропустить
-                  </button>
-                )}
-                <button
-                  className="primary"
-                  disabled={locked || !c.draft.trim()}
-                  onClick={() => void submit('submit')}
-                >
-                  {index + 1 === test.rounds.length ? 'Ответить и завершить' : 'Ответить'}
-                </button>
-              </footer>
-            ) : (
-              <button
-                className="primary"
-                disabled={locked || !!db.timer}
-                onClick={() => apply((d) => start(d, c.id, Date.now()))}
-              >
-                {db.timer ? 'Поставь другое занятие на паузу' : 'Продолжить попытку'}
-              </button>
-            )}
+            <DraftBuffer key={`${c.id}:${index}`} value={c.draft} save={(draft) => patch({ draft })}>
+              {(input) => (
+                <>
+                  <textarea
+                    className={test.track === 'coding' ? 'mock-code' : ''}
+                    aria-label="Ответ кандидата"
+                    disabled={locked || !active}
+                    maxLength={12000}
+                    spellCheck={false}
+                    placeholder={
+                      test.track === 'coding'
+                        ? 'Объясни идею или вставь код. Код не исполняется.'
+                        : 'Твой ответ…'
+                    }
+                    {...input}
+                  />
+                  <small>
+                    Черновик сохраняется · {input.value.length} / 12 000
+                    {m.adaptive ? ' · Выбор уточнений с ИИ' : ''}
+                  </small>
+                  {notice && <small role="status">{notice}</small>}
+                  {loading === job ? (
+                    <div className="row">
+                      <p role="status">Выбираю уточнение…</p>
+                      <button className="link" onClick={() => void action('cancel')}>
+                        Продолжить локально
+                      </button>
+                    </div>
+                  ) : active ? (
+                    <footer>
+                      <button className="link" disabled={locked} onClick={() => show(true)}>
+                        Завершить досрочно
+                      </button>
+                      <div className="flex" />
+                      {!input.value.trim() && (
+                        <button className="outline" disabled={locked} onClick={() => void submit('skip')}>
+                          Пропустить
+                        </button>
+                      )}
+                      <button
+                        className="primary"
+                        disabled={locked || !input.value.trim()}
+                        onClick={() => void submit('submit')}
+                      >
+                        {index + 1 === test.rounds.length ? 'Ответить и завершить' : 'Ответить'}
+                      </button>
+                    </footer>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={locked || !!db.timer}
+                      onClick={() => apply((d) => start(d, c.id, Date.now()))}
+                    >
+                      {db.timer ? 'Поставь другое занятие на паузу' : 'Продолжить попытку'}
+                    </button>
+                  )}
+                </>
+              )}
+            </DraftBuffer>
           </section>
           {confirm && (
             <Modal title="Завершить попытку?" close={() => show(false)}>

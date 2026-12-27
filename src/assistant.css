@@ -1,0 +1,229 @@
+dialog:has(.forma-assistant) {
+  width: min(760px, 94vw);
+  padding: 22px;
+  max-height: 94vh;
+  overflow: hidden;
+}
+.forma-assistant {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: min(740px, 94vh - 106px);
+  gap: 12px;
+}
+.bot-log,
+.bot-panel,
+.bot-input,
+.bot-files {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.bot-log {
+  overflow: auto;
+  padding-right: 6px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.bot-log fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: none;
+}
+.bot-log .prompt {
+  justify-self: end;
+  max-width: 90%;
+  white-space: pre-wrap;
+  padding: 10px 15px;
+  background: var(--light);
+  color: #244baf;
+  border-radius: 16px 16px 4px 16px;
+}
+.bot-panel {
+  background: #f7f9fd;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 14px;
+}
+.bot-panel .row label,
+.bot-panel .flex,
+.bot-input .flex {
+  min-width: 90px;
+}
+.bot-input {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  gap: 6px;
+}
+.bot-input textarea {
+  min-height: 44px;
+  max-height: 100px;
+}
+.bot-input label,
+.bot-panel label {
+  font-size: 13px;
+  color: #526383;
+}
+.forma-assistant .row {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.forma-assistant small {
+  display: block;
+  line-height: 1.55;
+}
+.bot-files {
+  max-height: 260px;
+  overflow: auto;
+  gap: 8px;
+  font-size: 14px;
+}
+.bot-files select {
+  width: 120px;
+}
+.dz-group {
+  border-bottom: 1px solid var(--edge);
+  padding: 9px 5px;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.dz-group label {
+  cursor: pointer;
+  align-items: flex-start;
+}
+.dz-group label:has(input:disabled) {
+  opacity: 0.7;
+}
+.forma-assistant .task-set {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.task-set summary {
+  cursor: pointer;
+  padding: 7px 0;
+  font-weight: 600;
+}
+.task-set .bot-files {
+  max-height: 34vh;
+  display: block;
+}
+.task-set .bot-files select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.set-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+}
+.set-pair .link {
+  text-align: left;
+  white-space: normal;
+}
+.operator-turn {
+  display: grid;
+  gap: 8px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.operator .bot-panel button.link {
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+}
+.operator summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 14px;
+}
+.operator [role='alert'] {
+  color: #a33126;
+}
+.operator-turn .reply .rich {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.operator-turn .reply {
+  min-width: 0;
+}
+.operator-turn {
+  grid-template-columns: minmax(0, 1fr);
+}
+.operator .chat-empty {
+  text-align: center;
+  margin: clamp(50px, 20vh, 220px) auto 0;
+  font-weight: 600;
+  font-size: 23px;
+}
+.operator .vault-pair {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  margin: 8px auto;
+  max-width: 410px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.operator .chat-options {
+  max-height: 30vh;
+  overflow: auto;
+}
+.operator .bot-input {
+  position: relative;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  padding: 8px 10px;
+}
+.operator .bot-input textarea {
+  border: none;
+  resize: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 10px 4px;
+  line-height: 1.55;
+}
+.operator .bot-input:focus-within {
+  border-color: var(--blue);
+}
+.operator .bot-input .primary {
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+.operator .bot-log {
+  gap: 18px;
+  padding: 8px 8px 8px 0;
+}
+.operator .bot-log .reply .rich p:first-child {
+  margin-top: 0;
+}
+.operator .bot-log .reply .rich p:last-child {
+  margin-bottom: 0;
+}
+.operator .assistant-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 34vh;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.operator .assistant-context {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #53647b;
+  font-size: 12px;
+}

@@ -6,7 +6,7 @@ const { store, noteFile } = require('./storage.cjs')
 const { materials, attachSources } = require('./materials.cjs')
 const { workspace } = require('./workspace.cjs')
 const { portable } = require('./portable.cjs')
-const { parseLesson } = require('./lesson.cjs')
+const { prepareChapter } = require('./lesson-format.cjs')
 const { library } = require('./library.cjs')
 const { provider } = require('./openai.cjs')
 if (!app.isPackaged && process.env.FORMA_TEST_DIR) app.setPath('userData', process.env.FORMA_TEST_DIR)
@@ -55,11 +55,29 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     db = store(path.join(app.getPath('userData'), 'forma.sqlite'))
     db.pause()
-    backup = portable(db, (warning) => {
-      if (win && !win.isDestroyed()) win.webContents.send('backup-warning', warning)
-    })
+    const readerBooks = require('./reader-books.cjs').readerBooks(app.getPath('userData'), db)
+    app.once('will-quit', () => readerBooks.dispose())
+    const articlePdfs = require('./article-pdfs.cjs').articlePdfs(app.getPath('userData'), db)
+    const assistantSync = require('./assistant-sync.cjs').assistantSync(app.getPath('userData'), db)
+    const homework = require('./homework.cjs').homeworkFiles(db)
+    const operator = require('./agent-vault.cjs').agentVault(db, homework, app.getPath('userData'))
+    const lessonDz = require('./lesson-dz.cjs').lessonDz(db, homework)
+    backup = portable(
+      db,
+      (warning) => {
+        if (win && !win.isDestroyed()) win.webContents.send('backup-warning', warning)
+      },
+      app.getPath('userData'),
+    )
     space = workspace(db, backup)
     space.boot()
+    const oura = require('./oura.cjs').oura(db, {
+      safeStorage,
+      shell,
+      // A fresh workspace defaults to the personal profile before any profile switch.
+      allowed: () => !space.prompt && !restoring && (db.get('profile') ?? 'personal') === 'personal',
+    })
+    app.once('before-quit', () => oura.stop())
     const indexFile = path.join(app.getPath('userData'), 'materials-fts.sqlite')
     const index = require('./retrieval.cjs').library(indexFile)
     fs.chmodSync(indexFile, 0o600)
@@ -91,6 +109,63 @@ if (!app.requestSingleInstanceLock()) {
       if (valid(ev) && key === 'startup' && payload === undefined) {
         ev.returnValue = {
           value: { prompt: space.prompt, folder: space.folderMode(), warning: space.warning },
+        }
+        return
+      }
+      if (valid(ev) && key === 'operator-commit') {
+        try {
+          if (space.prompt || restoring || db.get('profile') !== 'personal') throw Error('profile')
+          if (typeof payload.ticket === 'string' && payload.ticket.startsWith('life:'))
+            operator.commitPersonal(payload.ticket, payload.previous, payload.next)
+          else
+            require('./agent-commit.cjs').commit(
+              db,
+              operator,
+              homework,
+              payload.previous,
+              payload.next,
+              payload.ticket,
+            )
+          backup.schedule()
+          ev.returnValue = { value: true }
+        } catch {
+          ev.returnValue = { error: true }
+        }
+        return
+      }
+      if (valid(ev) && (key === 'dailyLabs' || key === 'dailyReads')) {
+        try {
+          if (space.prompt || restoring || (db.get('profile') || 'personal') !== 'personal')
+            throw Error('profile')
+          // Device-only journal. Update one date, never the study profile or Obsidian.
+          const rows = db.get(key) || {}
+          if (payload === undefined) {
+            ev.returnValue = { value: rows }
+            return
+          }
+          const { day, id, note, checked, caseId } = payload
+          const limit = key === 'dailyLabs' ? 3 : 2
+          if (
+            typeof day !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+            typeof id !== 'string' ||
+            !/^[a-z-]{1,48}$/.test(id) ||
+            (rows[day] && rows[day].id !== id) ||
+            (caseId !== undefined &&
+              (key !== 'dailyReads' || typeof caseId !== 'string' || !/^[a-f0-9]{16}$/.test(caseId))) ||
+            (rows[day]?.caseId !== undefined && rows[day].caseId !== caseId) ||
+            typeof note !== 'string' ||
+            note.length > 3000 ||
+            !Array.isArray(checked) ||
+            checked.length > limit ||
+            new Set(checked).size !== checked.length ||
+            !checked.every((i) => Number.isInteger(i) && i >= 0 && i < limit)
+          )
+            throw Error('daily lab')
+          db.set(key, { ...rows, [day]: { day, id, note, checked, ...(caseId ? { caseId } : {}) } })
+          ev.returnValue = { value: true }
+        } catch {
+          ev.returnValue = { error: true }
         }
         return
       }
@@ -137,8 +212,15 @@ if (!app.requestSingleInstanceLock()) {
             const previous = db.get(key)
             if (previous) {
               const removed = previous.subjects.filter((s) => !payload.subjects.some((v) => s.id === v.id))
+              const bookCount = (p) =>
+                (p.readerBooks?.length || 0) +
+                p.subjects.reduce((n, s) => n + (s.readerBooks?.length || 0), 0)
+              const articleCount = (p) =>
+                (p.looseArticles?.length || 0) + p.subjects.reduce((n, s) => n + (s.articles?.length || 0), 0)
               const destructive =
+                bookCount(payload) < bookCount(previous) ||
                 removed.length > 0 ||
+                articleCount(payload) < articleCount(previous) ||
                 payload.chats.length < previous.chats.length ||
                 payload.entries.length < previous.entries.length
               backup.checkpoint(destructive)
@@ -152,6 +234,7 @@ if (!app.requestSingleInstanceLock()) {
                   if (!payload.chats.some((x) => x.id === c.id)) db.set('excerpts:' + c.id, null)
             }
           }
+          if (key === 'personal') homework.register(payload.subjects)
           db.set(key, payload)
           if (key === 'personal' || key === 'model') backup.schedule()
         }
@@ -160,9 +243,53 @@ if (!app.requestSingleInstanceLock()) {
         ev.returnValue = { error: true }
       }
     })
+    let transferring = false
     ipcMain.handle('action', async (ev, task, data) => {
       if (!valid(ev)) return { error: 'Недоступно' }
+      if (transferring && restoring) return { error: 'Дождись завершения переноса.' }
       try {
+        if (task === 'oura') return await oura.run(data)
+        if (task === 'diary-file' || task === 'habit-options') {
+          if (space.prompt || restoring || db.get('profile') !== 'personal' || !space.folderMode())
+            return { error: 'Нет доступа к рабочей папке.' }
+          const { diaryFile, templates } = require('./diary-files.cjs'),
+            root = db.get('folder')
+          try {
+            if (task === 'habit-options') return { habitOptions: templates(root) }
+            const { file, ...diary } = diaryFile(
+              root,
+              db.get('personal'),
+              data?.day,
+              !!db.get('portable')?.auto,
+            )
+            if (file && data?.open === true)
+              await shell.openExternal('obsidian://open?path=' + encodeURIComponent(file))
+            if (file && data?.reveal === true) shell.showItemInFolder(file)
+            return { diary }
+          } catch {
+            return { error: 'Проверь доступ к папке Obsidian.' }
+          }
+        }
+        if (task === 'knowledge-export') {
+          if (space.prompt || restoring || db.get('profile') !== 'personal' || !space.folderMode())
+            return { error: 'Нужен личный профиль с рабочей папкой Obsidian.' }
+          try {
+            return { value: require('./knowledge-export.cjs').save(db, data?.subject) }
+          } catch {
+            return { error: 'Не удалось сохранить граф. Проверь синхронизацию рабочей папки и размер карты.' }
+          }
+        }
+        if (task === 'knowledge-inbox') {
+          if (space.prompt || restoring || db.get('profile') !== 'personal' || !space.folderMode())
+            return { error: 'Нужен личный профиль с рабочей папкой Obsidian.' }
+          try {
+            return { inbox: require('./knowledge-inbox.cjs').scan(db.get('folder')) }
+          } catch {
+            return {
+              error: 'Проверь доступ к папке Знания/Входящие. Символические ссылки не поддерживаются.',
+            }
+          }
+        }
         if (task === 'link') {
           const url = new URL(data)
           if (url.protocol === 'https:' && !url.username && !url.password) await shell.openExternal(url.href)
@@ -192,15 +319,184 @@ if (!app.requestSingleInstanceLock()) {
         }
         if (space.prompt) return { error: 'Выбери хранилище' }
         if (db.get('profile') === 'demo') return { error: 'Недоступно в демо' }
-        if (task === 'article')
-          return require('./articles.cjs').articles(data, async () => {
+        if (task === 'transfer') {
+          if (transferring || restoring || db.get('profile') !== 'personal' || db.get('personal')?.timer)
+            return { error: 'Приостанови занятие и дождись завершения копирования.' }
+          const x = require('./transfer.cjs'),
+            ctx = { db, index, base: app.getPath('userData') },
+            creating = data?.op === 'create'
+          if (!creating && (data?.op !== 'restore' || !x.clean(db)))
+            return {
+              error: 'Перенос доступен только на чистой установке. Сначала выбери «Пока только на Mac».',
+            }
+          transferring = true
+          try {
+            const pick = await dialog.showOpenDialog(win, {
+              properties: creating ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
+              title: creating
+                ? 'Куда сохранить личную копию Forma?'
+                : 'Выбери папку копии Forma с manifest.json',
+            })
+            if (pick.canceled) return {}
+            const dir = fs.realpathSync(pick.filePaths[0])
+            if (db.get('profile') !== 'personal' || space.prompt || restoring || !valid(ev))
+              return { error: 'Профиль изменился.' }
+            if (creating) {
+              for (let d = dir; ; d = path.dirname(d)) {
+                if (
+                  d === ctx.base ||
+                  d === db.get('folder') ||
+                  fs.existsSync(path.join(d, '.git')) ||
+                  fs.existsSync(path.join(d, '.obsidian'))
+                )
+                  return { error: 'Выбери отдельную папку вне Obsidian, Git и данных приложения.' }
+                if (d === path.dirname(d)) break
+              }
+              const r = await x.create(ctx, dir)
+              shell.showItemInFolder(path.join(dir, r.name))
+              return {
+                value: `Копия создана: ${r.name}. PDF: ${r.pdf}, учебников: ${r.books}, материалов уроков: ${r.lessons}, файлов ДЗ: ${r.home}, заметок: ${r.notes}.`,
+              }
+            }
+            const { sum, summary: r } = await x.inspect(dir)
+            const choice = await dialog.showMessageBox(win, {
+              type: 'question',
+              buttons: ['Отмена', 'Восстановить на этом Mac'],
+              cancelId: 0,
+              defaultId: 0,
+              message: 'Восстановить копию от ' + new Date(r.at).toLocaleString('ru-RU') + '?',
+              detail: `PDF: ${r.pdf}, учебников: ${r.books}, материалов уроков: ${r.lessons}, файлов ДЗ: ${r.home}, заметок: ${r.notes}. Используй только свою доверенную копию. Синхронизация и входы в сервисы не переносятся.`,
+            })
+            if (choice.response !== 1) return {}
+            if (!valid(ev) || space.prompt || !x.clean(db)) return { error: 'Профиль изменился.' }
+            restoring = true
+            try {
+              await x.restore(ctx, dir, sum)
+            } catch (e) {
+              restoring = false
+              throw e
+            }
+            win.webContents.reload()
+            return { restored: true }
+          } catch (e) {
+            return {
+              error:
+                e.code === 'ENOSPC'
+                  ? 'Недостаточно места для копии.'
+                  : creating
+                    ? 'Копия не создана. Проверь доступность прикреплённых материалов, права и свободное место.'
+                    : 'Копия не восстановлена. Проверь целостность файлов и свободное место.',
+            }
+          } finally {
+            transferring = false
+          }
+        }
+        if (task === 'operator' && restoring) return { error: 'Дождись открытия профиля.' }
+        if (task === 'operator')
+          return await operator.run(data, async () => {
             const res = await dialog.showOpenDialog(win, {
-              properties: ['openFile'],
-              title: 'Выбери статью',
-              filters: [{ name: 'PDF или текст', extensions: ['pdf', 'md', 'txt'] }],
+              properties: ['openDirectory'],
+              title: 'Агент · разрешить чтение папки Obsidian на один сеанс',
             })
             return res.canceled ? undefined : res.filePaths[0]
           })
+        if (task === 'task-sets') return await require('./task-sets.cjs')(app.getPath('userData'), data)
+        if (task === 'assignment-audit')
+          return {
+            audit: await require('./assignment-audit.cjs').assignmentAudit(
+              db,
+              homework,
+              data.subject,
+              data.verify === true,
+            ),
+          }
+        if (task === 'homework-lessons') return lessonDz(data)
+        if (task === 'assistant-sync')
+          return assistantSync(data, async () => {
+            const hint = await require('./assistant-sync.cjs').pickerHint(data.hint, app.getPath('appData'))
+            const result = await dialog.showOpenDialog(win, {
+              properties: ['openDirectory'],
+              title: 'Папка библиотеки Obsidian · только чтение',
+              defaultPath: hint,
+            })
+            return result.canceled ? undefined : result.filePaths[0]
+          })
+        if (
+          task === 'homework-pick' ||
+          task === 'homework-open-pdf' ||
+          task === 'homework-show' ||
+          task === 'homework-text' ||
+          (task === 'ask' && data?.purpose === 'homework' && data.fileIds)
+        ) {
+          try {
+            if (task === 'homework-pick') {
+              const result = await dialog.showOpenDialog(win, {
+                properties: ['openFile', 'multiSelections'],
+                title: 'Материалы домашнего задания',
+                filters: [{ name: 'Задание', extensions: require('./homework.cjs').extensions }],
+              })
+              return result.canceled ? {} : { homeworkFiles: await homework.pick(result.filePaths) }
+            }
+            if (task === 'homework-text') {
+              const parts = await homework.inputs(data.subject, data.fileIds)
+              const value = parts
+                .map((p) => p.text?.trim())
+                .filter(Boolean)
+                .join('\n')
+              if (!value || value.length > (data.forTasks ? 40000 : 6000))
+                return {
+                  error:
+                    'Нужен текст до 6000 знаков. Для длинного файла выбери разбор с ИИ или вставь часть вручную.',
+                }
+              return { value }
+            }
+            if (task === 'homework-open-pdf') {
+              const record = await homework.resolve(data.subject, data.id)
+              if (record.ext !== 'pdf' || (await shell.openPath(record.file)))
+                return { error: 'Не удалось открыть PDF.' }
+              return {}
+            }
+            if (task === 'homework-show') {
+              const record = await homework.resolve(data.subject, data.id)
+              shell.showItemInFolder(record.file)
+              return {}
+            }
+            const last = data.messages.at(-1)
+            if (last?.role !== 'user' || typeof last.content !== 'string') return { error: 'Нет запроса.' }
+            const parts = await homework.inputs(data.subject, data.fileIds)
+            last.content = [{ type: 'input_text', text: last.content }, ...parts]
+          } catch (e) {
+            return {
+              error:
+                e.code || e.message?.includes('/')
+                  ? 'Не удалось открыть файл. Прикрепи его заново.'
+                  : e.message,
+            }
+          }
+        }
+        if (task === 'reader-book')
+          return readerBooks.handle(data, async () => {
+            const res = await dialog.showOpenDialog(win, {
+              properties: ['openFile'],
+              title: 'Выбери книгу',
+              filters: [{ name: 'Книга PDF', extensions: ['pdf'] }],
+            })
+            return res.canceled ? undefined : res.filePaths[0]
+          })
+        if (task === 'article' && data?.op?.startsWith('pdf-')) return articlePdfs.handle(data)
+        if (task === 'article')
+          return require('./articles.cjs').articles(
+            data,
+            async () => {
+              const res = await dialog.showOpenDialog(win, {
+                properties: ['openFile'],
+                title: 'Выбери статью',
+                filters: [{ name: 'PDF или текст', extensions: ['pdf', 'md', 'txt'] }],
+              })
+              return res.canceled ? undefined : res.filePaths[0]
+            },
+            articlePdfs.stage,
+          )
         if (task === 'materials') {
           try {
             const { id, op } = data
@@ -339,7 +635,7 @@ if (!app.requestSingleInstanceLock()) {
         }
         if (task === 'lesson-preview') {
           try {
-            return { lesson: parseLesson(data) }
+            return prepareChapter(data)
           } catch (e) {
             return { error: e.message }
           }
@@ -382,7 +678,15 @@ if (!app.requestSingleInstanceLock()) {
             }
             if (selected) {
               try {
-                await shell.openExternal(pathToFileURL(selected).href)
+                const url = pathToFileURL(selected)
+                if (
+                  task === 'reading-open' &&
+                  Number.isInteger(data.section) &&
+                  data.section >= 0 &&
+                  data.section < 10
+                )
+                  url.hash = 's' + data.section
+                await shell.openExternal(url.href)
               } catch {
                 return { error: 'Не удалось запустить браузер.' }
               }

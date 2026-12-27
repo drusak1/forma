@@ -4,9 +4,9 @@
 
 [Quick start](#quick-start) · [Руководство на русском](docs/GUIDE.ru.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)
 
-> **Forma Stable · 0.9.0** — Apple Silicon, Russian-language interface. Try the demo without an AI account.
+> **Forma source · 0.9.1** — Apple Silicon, Russian-language interface. Try the demo without an AI account.
 
-**Download for Mac:** [DMG](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.dmg) · [ZIP](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.zip) · [SHA-256 checksums](https://github.com/drusak1/forma/releases/download/v0.9.0/SHA256SUMS.txt) · [Release notes](https://github.com/drusak1/forma/releases/tag/v0.9.0)
+**Published Mac build (0.9.0):** [DMG](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.dmg) · [ZIP](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.zip) · [SHA-256 checksums](https://github.com/drusak1/forma/releases/download/v0.9.0/SHA256SUMS.txt) · [Release notes](https://github.com/drusak1/forma/releases/tag/v0.9.0)
 
 **macOS security:** this build uses an ad-hoc signature, not an Apple Developer ID, and is not notarized. macOS may block it. Verify the source and checksum before opening. If in doubt, build from source instead.
 
@@ -16,6 +16,7 @@
 
 Say you want to get better at technical interviews. You solve a problem on your own, then need a hint to debug the second one. Forma can record that difference, keep the explanation with the subject, and schedule a fresh attempt. Completing the lesson and mastering the topic are tracked separately.
 
+- **Move to a new Mac.** Profile → Backups can create a standalone, unencrypted copy with study attachments and PDF files. Use a protected disk outside Git. Only restore trusted copies to an empty local profile. Sign in again on the new device.
 - **Import materials from Obsidian.** On a subject with a plan, select a folder and review proposed lesson matches and roles before linking local Markdown, text and short PDFs. No vault writes, model requests or book indexing during import.
 - **Rehearse an interview.** Try ten three-question scenarios across coding, ML, system design, behavioral and language practice. Choose strict or guided mode, pause and resume, then compare your answers with the criteria or request AI feedback with checked quotations.
 - **Experiment in context.** Predict gradient descent behaviour, step through a sliding window, or practise a missing word from a tutor reply or article. Return to the exact quote and open DOI or arXiv identifiers found in the source text. The local exercises do not call a model or change mastery.
@@ -50,7 +51,7 @@ To verify a download, run `shasum -a 256 Forma-0.9.0-macOS-arm64.dmg` in the dow
 Requires macOS on Apple Silicon, Xcode Command Line Tools, Node.js (tested on 22.17) and npm. The first install downloads Electron.
 
 ```sh
-git clone --branch v0.9.0 https://github.com/drusak1/forma.git
+git clone https://github.com/drusak1/forma.git
 cd forma
 npm ci
 npm start

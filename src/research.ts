@@ -15,11 +15,16 @@ export type Lab = { size: number; seed: number; predict: string; revealed: boole
 export type Article = Source & {
   id: string
   pdf: boolean
+  webOnly?: true
+  pdfHash?: string
+  openedAt?: number
+  finished?: boolean
   stepId?: string
   sections: Section[]
   index: number
   read: number[]
   history: Dialogue[]
+  pins?: import('./annotations.ts').Pin[]
   lab?: Lab
 }
 export function articleFrom(input: Imported, stepId?: string): Article {
@@ -54,7 +59,7 @@ export function articleFrom(input: Imported, stepId?: string): Article {
     stepId,
   }
 }
-export function askArticle(s: Subject, a: Article, quote: string, question: string) {
+export function askArticle(s: Pick<Subject, 'name' | 'goal'>, a: Article, quote: string, question: string) {
   if (!quote.trim() || !a.sections[a.index].text.includes(quote)) throw Error('fragment')
   return [
     {
@@ -66,7 +71,8 @@ export function askArticle(s: Subject, a: Article, quote: string, question: stri
       content: JSON.stringify({
         subject: s.name,
         goal: s.goal,
-        title: a.title,
+        // A missing title falls back to the first line. Never leak that line as metadata.
+        title: a.sections[0].text.startsWith(a.title) ? undefined : a.title,
         section: a.index + 1,
         page: a.pdf ? a.sections[a.index].page : undefined,
         quote,

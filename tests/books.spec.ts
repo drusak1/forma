@@ -274,3 +274,64 @@ test('Obsidian import · preview, approve, reopen and send only current lesson t
     rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test('homework attachments: send photo and PDF only on demand; block changed files', async () => {
+  test.skip(process.platform !== 'darwin', 'PDFKit')
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'forma-hw-pdf-'))),
+    file = join(dir, 'exercise.pdf'),
+    image = join(dir, 'photo.png'),
+    entry = join(dir, 'stub.cjs')
+  writeFileSync(file, fixture())
+  writeFileSync(
+    image,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lZUAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  )
+  writeFileSync(
+    entry,
+    `const openai=require(${JSON.stringify(resolve('desktop/openai.cjs'))});global.calls=[];openai.provider=()=>async (task,data)=>{
+ if(task==='status')return {connected:true};if(task==='models')return {connected:true,models:[{slug:'fake',name:'Test'}]};if(task==='ask'){global.calls.push(data.messages);return {answer:JSON.stringify({text:'Ряд Тейлора: пример 2',due:'2027-01-02'})}};return {}}
+ require(${JSON.stringify(resolve('desktop/main.cjs'))})`,
+  )
+  const app = await electron.launch({ args: [entry], env: { ...process.env, FORMA_TEST_DIR: dir } })
+  try {
+    const p = await app.firstWindow()
+    p.setDefaultTimeout(5000)
+    const click = (name: string) => p.getByRole('button', { name, exact: true }).first().click()
+    const calls = () => app.evaluate(() => (globalThis as any).calls)
+    await click('Пока только на Mac')
+    await click('Создать предмет')
+    await p.locator('[name=goal]').fill('Математика')
+    await p.locator('dialog .primary').click()
+    await app.evaluate(
+      ({ dialog }, files) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files })
+      },
+      [file, image],
+    )
+    await click('Домашка')
+    await click('Добавить задание')
+    await click('Прикрепить материалы')
+    await p.getByText('photo.png', { exact: true }).waitFor()
+    expect(await calls()).toEqual([])
+    await click('Извлечь задание и срок с ИИ')
+    await click('Использовать')
+    const request = await calls()
+    expect(request).toHaveLength(1)
+    expect(request[0][1].content[1].text).toContain('Taylor series')
+    expect(request[0][1].content[2].image_url).toMatch(/^data:image\/png;base64,/)
+    expect(JSON.stringify(request)).not.toContain(dir)
+    await expect(p.locator('.hw-board [type=date]')).toHaveValue('2027-01-02')
+    await click('Сохранить задание')
+    appendFileSync(file, 'changed')
+    await click('Изменить')
+    await click('Извлечь задание и срок с ИИ')
+    await expect(p.locator('.hw-board [role=alert]')).toContainText('изменился')
+    expect(await calls()).toHaveLength(1)
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

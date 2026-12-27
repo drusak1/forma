@@ -134,6 +134,8 @@ test('reader preserves page numbers and shares just the selected text with the t
   const payload = JSON.stringify(askArticle(s, a, 'selection', 'why?'))
   assert.doesNotMatch(payload, /SECRET|hidden fragment/)
   assert.match(payload, /selection/)
+  const untitled = articleFrom({ title: '', authors: '', pdf: false, pages: ['hidden fragment. selection.'] })
+  assert.doesNotMatch(JSON.stringify(askArticle(s, untitled, 'selection', 'why?')), /hidden fragment/)
   assert.throws(() => askArticle(s, a, 'invented', 'what?'))
 })
 test('scaled attention reproduces unit dimension and normalizes every row', () => {

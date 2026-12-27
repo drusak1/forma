@@ -5,6 +5,7 @@ The MIT license in this repository covers Forma's original work, not the softwar
 | Component | License and source |
 | --- | --- |
 | Electron | [MIT](https://github.com/electron/electron/blob/main/LICENSE); Chromium and bundled libraries have separate notices supplied with Electron. |
+| PDF.js | [Mozilla PDF.js](https://github.com/mozilla/pdf.js), Apache-2.0. PDF.js license and bundled font, CMap and image decoder notices ship in `dist/pdfjs/`. |
 | React, React DOM | [MIT](https://github.com/facebook/react/blob/main/LICENSE) |
 | Dagre and Graphlib | [Dagre](https://github.com/dagrejs/dagre) and [Graphlib](https://github.com/dagrejs/graphlib), MIT |
 | Inter variable font | [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt), distributed through Fontsource |

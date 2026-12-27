@@ -1,0 +1,168 @@
+.plans {
+  min-width: 0;
+  max-width: 1020px;
+  margin: auto;
+}
+.plans .card,
+.plans .stack {
+  min-width: 0;
+}
+.plans input:not([type='checkbox']),
+.plans select {
+  max-width: 100%;
+  width: auto;
+  min-width: 0;
+}
+.plans .row > input:not([type='checkbox']) {
+  flex: 1 1 190px;
+}
+.plans .row > span {
+  flex: 1;
+}
+.plans button[aria-pressed='true'] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.plan-fields,
+.plan-quads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 14px;
+}
+.plan-quads button {
+  text-align: left;
+  white-space: normal !important;
+}
+.plan-month {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+}
+.plan-month strong {
+  padding-top: 5px;
+}
+.jr label.plan-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.jr input[type='checkbox'] {
+  width: 17px;
+  flex-shrink: 0;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.plans .plan-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  white-space: normal;
+  gap: 10px;
+}
+.plan-title span {
+  font-variant-numeric: tabular-nums;
+}
+.plans progress {
+  height: 8px;
+  width: 100%;
+  accent-color: #248570;
+}
+.plan-scroll {
+  overflow: auto;
+  max-height: 48vh;
+  min-width: 0;
+}
+.plan-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.plan-scroll th,
+.plan-scroll td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--edge);
+  min-width: 115px;
+  max-width: 230px;
+  overflow-wrap: anywhere;
+}
+.plan-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 160px;
+  background: white;
+}
+.plan-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: #f2f5fa;
+  z-index: 1;
+}
+.plan-scroll thead th:first-child {
+  z-index: 2;
+}
+.plan-scroll tr[aria-selected='true'] > * {
+  background: #e5f5ec;
+}
+.plans .jr-line {
+  gap: 9px;
+}
+.jr .plan-evening input[type='number'] {
+  max-width: 135px;
+}
+
+.plans .wish-form {
+  background: #f3f8f6;
+  padding: 14px;
+  border-radius: 14px;
+  gap: 6px;
+}
+.wish-form details {
+  padding: 0;
+}
+.wish-form summary {
+  font-size: 13px;
+  color: var(--blue);
+}
+.wish-form label {
+  margin-top: 10px;
+}
+.wish-form [role='alert'] {
+  color: #a33126;
+}
+.wish-item .row > span {
+  min-width: 130px;
+}
+.wish-item .wish-price {
+  color: #22725e;
+  font-variant-numeric: tabular-nums;
+}
+.wish-item .wish-note {
+  white-space: pre-wrap;
+}
+
+.plans .plan-notes textarea {
+  min-height: min(340px, 42vh);
+  line-height: 1.65;
+}
+.plans .habit-option {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  text-align: left;
+  padding: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.plans .habit-option[aria-pressed='true'] {
+  background: #f1f7f4;
+}

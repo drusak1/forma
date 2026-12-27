@@ -68,7 +68,13 @@ export function useObserver(
         return {
           ...d,
           chats: d.chats.map((x) =>
-            x.id !== chat.id ? x : { ...x, observation: { ...job, status: parsed ? 'ready' : 'failed' } },
+            x.id !== chat.id
+              ? x
+              : {
+                  ...x,
+                  ...(job.final && parsed?.concepts.length ? { concepts: parsed.concepts } : {}),
+                  observation: { ...job, status: parsed ? 'ready' : 'failed' },
+                },
           ),
           subjects: d.subjects.map((x) =>
             x.id === chat.subject && parsed ? mergeObservation(x, parsed) : x,

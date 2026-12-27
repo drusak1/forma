@@ -431,3 +431,180 @@ test('interview report persists only for finished sessions and needs real answer
     db.close()
   }
 })
+
+test('homework survives portable copies; attachment paths stay local and modifications fail closed', async (t) => {
+  const a = setup(t),
+    p = a.db.get('personal'),
+    s = p.subjects[0],
+    file = a.file('txt'),
+    { homeworkFiles } = require('../desktop/homework.cjs')
+  fs.writeFileSync(file, 'Задача 12. Прочитать текст.')
+  const vault = homeworkFiles(a.db),
+    refs = await vault.pick([fs.realpathSync(file)])
+  assert.deepEqual(Object.keys(refs[0]).sort(), ['id', 'name'])
+  s.homework = [
+    {
+      id: uid(),
+      text: 'Reading и Writing',
+      items: [
+        { text: 'Reading', done: true },
+        { text: 'Writing', done: false },
+      ],
+      source: 'teacher',
+      created: Date.now(),
+      done: false,
+      due: day,
+      files: refs,
+    },
+  ]
+  vault.register(p.subjects)
+  a.db.set('personal', p)
+  a.enable()
+  const json = fs.readFileSync(a.file('json'), 'utf8')
+  const md = fs.readFileSync(a.file('md'), 'utf8')
+  assert(md.includes('[x] Reading') && md.includes('[ ] Writing'))
+  assert(!json.includes(fs.realpathSync(file)))
+  assert(!json.includes('Задача 12.'))
+  assert.deepEqual(JSON.parse(json).profile.personal.subjects[0].homework, s.homework)
+  const reopened = homeworkFiles(a.db)
+  assert.equal((await reopened.inputs(s.id, [refs[0].id]))[0].text, 'Задача 12. Прочитать текст.')
+  await assert.rejects(reopened.inputs(uid(), [refs[0].id]))
+  fs.writeFileSync(file, 'changed')
+  await assert.rejects(reopened.inputs(s.id, [refs[0].id]))
+})
+test('article pins restore with exact positions and reject stale offsets and external URLs', (t) => {
+  const p = profile(),
+    pin = {
+      id: uid(),
+      kind: 'source',
+      title: 'Article',
+      url: 'https://doi.org/10.1000/test',
+      quote: 'abc',
+      index: 0,
+      offset: 4,
+      body: 'Author',
+    }
+  p.subjects[0].articles = [
+    {
+      id: uid(),
+      title: 'abc',
+      authors: '',
+      pdf: false,
+      index: 0,
+      read: [],
+      history: [],
+      sections: [{ text: 'abc abc', page: 1 }],
+      pins: [pin],
+    },
+  ]
+  const a = setup(t, undefined, p)
+  assert.ok(a.enable().backup.enabled)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+  pin.offset = 1
+  a.db.set('personal', p)
+  assert.throws(() => a.checkpoint(true))
+  pin.offset = 4
+  pin.url = 'https://example.org'
+  a.db.set('personal', p)
+  assert.throws(() => a.checkpoint(true))
+})
+test('PDF reader positions and normalized regions restore without document bytes; reject out-of-bounds regions', (t) => {
+  const p = profile(),
+    pin = {
+      id: uid(),
+      kind: 'guide',
+      title: 'Гайд',
+      body: 'Пояснение',
+      quote: 'Область · стр. 2',
+      box: { x: 0.1, y: 0.3, w: 0.32, h: 0.22 },
+      index: 1,
+      offset: 0,
+    }
+  p.subjects[0].articles = [
+    {
+      id: uid(),
+      title: 'Scans',
+      authors: '',
+      pdf: true,
+      pdfHash: 'a'.repeat(64),
+      index: 1,
+      read: [0],
+      history: [],
+      sections: [
+        { text: '', page: 1 },
+        { text: '', page: 2 },
+      ],
+      pins: [pin],
+    },
+  ]
+  const a = setup(t, undefined, p)
+  assert.ok(a.enable().backup.enabled)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+  pin.box.w = 0.95
+  a.db.set('personal', p)
+  assert.throws(() => a.checkpoint(true))
+})
+test('standalone article library with no courses is not empty and survives backup and restore', (t) => {
+  const p = empty()
+  p.looseArticles = [
+    {
+      id: uid(),
+      title: 'Outside',
+      authors: '',
+      pdf: false,
+      index: 1,
+      read: [0],
+      history: [],
+      sections: [
+        { text: 'part A', page: 1 },
+        { text: 'part B', page: 1 },
+      ],
+      finished: true,
+      openedAt: 123,
+    },
+  ]
+  const a = setup(t, undefined, p)
+  a.checkpoint(true)
+  assert.equal(a.db.get('versions').length, 1)
+  assert.ok(a.enable().backup.enabled)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+})
+test('standalone and course books round-trip separately from articles without PDF bytes', (t) => {
+  const p = profile(),
+    make = () => ({
+      id: uid(),
+      title: 'Textbook',
+      authors: 'A',
+      pdf: true,
+      pdfHash: 'a'.repeat(64),
+      index: 426,
+      read: [0, 1, 426],
+      history: [],
+      sections: Array.from({ length: 2500 }, (_, i) => ({ page: i + 1, text: '' })),
+      pins: [
+        { id: uid(), kind: 'guide', title: 'Guide', body: 'Details', quote: 'Text', index: 426, offset: 12 },
+      ],
+    })
+  p.readerBooks = [make()]
+  p.subjects[0].readerBooks = [make()]
+  p.subjects[0].readerBooks[0].index = 400
+  const a = setup(t, undefined, p)
+  assert.ok(a.enable().backup.enabled)
+  const b = setup(t, a.folder, empty())
+  assert.ok(b.handle('restore', b.status()).restored)
+  assert.deepEqual(b.db.get('personal'), p)
+  const lone = empty()
+  lone.readerBooks = [make()]
+  const c = setup(t, undefined, lone)
+  c.checkpoint(true)
+  assert.equal(c.db.get('versions').length, 1)
+  lone.readerBooks[0].sections.push({ page: 2501, text: '' })
+  c.db.set('personal', lone)
+  assert.throws(() => c.checkpoint(true))
+})

@@ -1,18 +1,21 @@
+import { chapterIndex } from './connections.ts'
 import { HtmlNote } from './HtmlNote.tsx'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { BookOpen, ExternalLink, FileText, MoreHorizontal } from 'lucide-react'
-import type { Reading, Subject } from './domain.ts'
+import type { Reading, Subject, Chat } from './domain.ts'
 import { action, type ShelfItem } from './platform.ts'
 import { Modal } from './ui.tsx'
 import { reviseReading } from './readings.ts'
 
 export function Library({
   subject,
+  chats,
   compact = false,
   options,
   change,
 }: {
   subject: Subject
+  chats: Chat[]
   compact?: boolean
   change: (r: Reading) => boolean
   options: Pick<
@@ -20,7 +23,7 @@ export function Library({
     'model' | 'generationName' | 'blocked' | 'settings'
   > & { archive: (title: string, body: string, id?: string) => string }
 }) {
-  const [revision, revise] = useState<{ title: string; source: string; id?: string }>(),
+  const [revision, revise] = useState<{ title: string; source: string; id?: string; chat?: Chat }>(),
     [selected, select] = useState(''),
     [items, setItems] = useState<ShelfItem[]>([]),
     [error, setError] = useState(''),
@@ -37,6 +40,7 @@ export function Library({
       stale = true
     }
   }, [subject.id, subject.readings, attempt])
+  const chapters = useMemo(() => chapterIndex(subject), [subject])
   const limit = compact ? 2 : 4,
     records = subject.readings || [],
     active = records.find((r) => r.id === selected),
@@ -45,14 +49,17 @@ export function Library({
   function update(r: Reading) {
     if (change(r)) select('')
   }
-  async function open(id: string, task = 'reading-open') {
-    const result = await action(task, { subject: subject.id, id })
+  async function open(id: string, task = 'reading-open', section?: number) {
+    const result = await action(task, { subject: subject.id, id, section })
     setError(result.error || '')
     if (task === 'reading-source' && result.value) {
       const r = get(id)
       revise({
         title: items.find((x) => x.id === id)!.title,
         source: result.value,
+        chat: chats.find(
+          (c) => c.id === r?.chatId && c.subject === subject.id && !c.interview && !c.archived,
+        ),
         id: r?.kind === 'lesson' ? id : undefined,
       })
     }
@@ -81,6 +88,12 @@ export function Library({
                 {kind === 'lesson' ? 'Учебные материалы' : 'Итоги занятий'} · {rows.length}
               </small>
               {rows.slice(0, all ? rows.length : limit).map((item) => {
+                const links =
+                  kind === 'lesson'
+                    ? chapters
+                        .fromReading(item.id)
+                        .filter((l) => items.some((x) => x.id === l.id && !x.unavailable))
+                    : []
                 const r = get(item.id),
                   step = subject.steps?.find((t) => t.id === r?.stepId)
                 return (
@@ -131,6 +144,21 @@ export function Library({
                     >
                       В Finder
                     </button>
+                    {!!links.length && (
+                      <details className="reading-connections">
+                        <summary>Связанные главы · {links.length}</summary>
+                        {links.map((link) => (
+                          <button
+                            key={link.id}
+                            className="link"
+                            onClick={() => open(link.id, 'reading-open', link.section)}
+                          >
+                            {link.title}
+                            <small>{link.reason}</small>
+                          </button>
+                        ))}
+                      </details>
+                    )}
                   </div>
                 )
               })}
@@ -221,6 +249,7 @@ export function Library({
         <HtmlNote
           {...options}
           archive={(title, body) => options.archive(title, body, revision.id)}
+          chat={revision.chat}
           text={revision.source}
           subject={subject}
           revision={revision.title}

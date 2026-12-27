@@ -1,14 +1,28 @@
+import { Profile, type ProfileView } from './Profile.tsx'
+import { useOura } from './Oura.tsx'
+import { Plans } from './Plans.tsx'
+import { Target as PlanIcon, BookMarked } from 'lucide-react'
+import { ConceptInbox } from './ConceptInbox.tsx'
+import { DayStart, JournalPage, Knowledge } from './Journal.tsx'
+import { suggestedState, priority } from './journal.ts'
+import { DraftBuffer } from './DraftBuffer.tsx'
+import { Assistant } from './Assistant.tsx'
+import { Bot } from 'lucide-react'
+import { HomeworkBoard, HomeworkReminder, type HomeworkStart } from './Homework.tsx'
+import { homeworkRows, homeworkShortcut, rollWeeklyHomework, type Homework } from './homework.ts'
+import { ClipboardList, LibraryBig } from 'lucide-react'
 import { ObsidianImport } from './ObsidianImport.tsx'
 import { InterviewCard, InterviewRoom } from './InterviewRoom.tsx'
-import { LabButton, Workshop } from './Workshop.tsx'
-import { FlaskConical } from 'lucide-react'
 import { Planner, ScheduleCard } from './Planner.tsx'
 import { agenda, weekFor, sessionMinutes } from './schedule.ts'
-import { UsagePanel } from './UsagePanel.tsx'
 import { LessonRail } from './LessonRail.tsx'
 import { topicDraft } from './topic.ts'
 import { LocalReminder } from './LocalReminder.tsx'
+import { DailyLab } from './DailyLab.tsx'
 import { TutorStyle } from './TutorStyle.tsx'
+import { ArticleShelf } from './ArticleShelf.tsx'
+import { stage, type ArticleContext, type ReaderTarget } from './articleShelf.ts'
+import type { Article } from './research.ts'
 import { Research } from './Research.tsx'
 import { Coach, ChangeStatus } from './Coach.tsx'
 import { attemptKey, nextReview, exercises, type Challenge } from './coaching.ts'
@@ -28,7 +42,7 @@ import { MaterialStatus, useReferences } from './Materials.tsx'
 import { PlanGraph } from './PlanGraph.tsx'
 import { Network } from 'lucide-react'
 import { LessonProgress } from './LessonProgress.tsx'
-import { assessmentRequest, recordProgress, reopen, splitProgress } from './progress.ts'
+import { assessmentRequest, recordProgress, reopen, repairProgressLeaks, splitProgress } from './progress.ts'
 import { saveReview } from './wrapup.ts'
 import { tutorMessage, timeReport, clockText } from './timing.ts'
 import { MethodEditor } from './MethodEditor.tsx'
@@ -58,7 +72,6 @@ import {
   SlidersHorizontal,
   ChevronDown,
   X,
-  ExternalLink,
 } from 'lucide-react'
 import {
   active,
@@ -69,6 +82,7 @@ import {
   duration,
   local,
   minute,
+  monday,
   outcomes,
   pick,
   start,
@@ -77,6 +91,7 @@ import {
   shift,
   weekStats,
   type Chat,
+  studySteps,
   type Subject,
   type Due,
   type Entry,
@@ -84,22 +99,22 @@ import {
 } from './domain.ts'
 import { Route } from './route.tsx'
 import { Workspace } from './Workspace.tsx'
-import { VaultProfile, BackupHistory } from './VaultProfile.tsx'
 import { Library } from './Library.tsx'
 import { StudyPlan } from './StudyPlan.tsx'
 import { AnswerActions } from './AnswerActions.tsx'
 import { planRequest, stepForChat, toggleCredit } from './plan.ts'
 import { action, desktop, read, save, seed, type Model } from './platform.ts'
-import { tint, Modal, Rich, Stack, Import } from './ui.tsx'
+import { tint, Modal, Rich, Import } from './ui.tsx'
 import { Calendar, Goals, Bars } from './stats.tsx'
 import { Log, Course, Finish } from './forms.tsx'
 import './style.css'
+import './journal.css'
 const startup = desktop
   ? read<{ prompt?: import('./platform.ts').Startup; folder: boolean; warning?: string }>('startup')
   : null
 const profile = read<string>('profile') || 'personal',
   demo = profile === 'demo'
-const initial = read<State>(profile) || (demo ? seed() : blank())
+const initial = repairProgressLeaks(read<State>(profile) || (demo ? seed() : blank()))
 if (initial.version !== 1) throw Error('Неподдерживаемая версия')
 if (initial.timer) Object.assign(initial, stop(initial, initial.timer.beat))
 if (!startup?.prompt) save(profile, initial)
@@ -111,6 +126,8 @@ const nav = [
 const time = (ms: number) =>
   [Math.floor(ms / minute), Math.floor(ms / 1000) % 60].map((n) => String(n).padStart(2, '0')).join(':')
 type ModalKey =
+  | 'assistant'
+  | 'homework'
   | 'articles'
   | 'method'
   | 'course'
@@ -120,21 +137,30 @@ type ModalKey =
   | 'correction'
   | 'finish'
   | 'rule'
-  | 'workshop'
-  | 'stack'
   | 'move'
   | 'graph'
   | 'planner'
   | 'route'
   | ''
 function App() {
+  const [lessonSubject, chooseLessonSubject] = useState<string>()
+  const assistantUndo = useRef<import('./assistantAuto.ts').Undo | null>(null)
   const cancelled = useRef(false)
   const [db, set] = useState(initial),
     ref = useRef(db)
-  function apply(update: (d: State) => State) {
+  function apply(update: (d: State) => State, operator?: { ticket?: string }) {
     const next = update(ref.current)
     try {
-      save(profile, next)
+      if (operator) {
+        if (
+          !window.forma?.state('operator-commit', {
+            previous: JSON.parse(JSON.stringify(ref.current)),
+            next: JSON.parse(JSON.stringify(next)),
+            ticket: operator.ticket,
+          }).value
+        )
+          return false
+      } else save(profile, next)
     } catch {
       alert('Не удалось записать данные. Проверь место на диске.')
       return false
@@ -143,6 +169,8 @@ function App() {
     set(next)
     return true
   }
+  const [plansTab, startPlans] = useState(0),
+    [requestedPeriod, showPeriod] = useState('')
   const [page, go] = useState(0),
     [budget, setBudget] = useState(0),
     [skipped, skip] = useState(''),
@@ -150,6 +178,7 @@ function App() {
     [target, setTarget] = useState(''),
     [subject, setSubject] = useState(''),
     [modal, show] = useState<ModalKey>(''),
+    [profileView, startProfile] = useState<ProfileView>('home'),
     [edit, setEdit] = useState<Entry>(),
     [move, toMove] = useState<Due>(),
     [query, search] = useState(''),
@@ -191,6 +220,7 @@ function App() {
     attach(undefined)
   }, [target])
   const observer = useObserver(db, aiModel, agents.mode, apply)
+  const oura = useOura(desktop && !demo, apply)
   const folderMode = !!startup?.folder && !demo
   const end = useRef<HTMLDivElement>(null),
     timer = db.timer,
@@ -200,8 +230,25 @@ function App() {
     current = db.chats.find((x) => x.id === timer?.chat)
   const running = active(db, now),
     entries = running ? [running, ...db.entries] : db.entries,
-    scheduled = page === 0 && !timer ? agenda(db, today, entries).find((x) => x.left > 0) : undefined,
-    rec = pick(db, today, entries, page === 3 ? subject : scheduled?.course.id || ''),
+    selection = page === 0 ? suggestedState(db, today) : db,
+    scheduled =
+      page === 0 && !timer
+        ? agenda(db, today, entries).find(
+            (x) => x.left > 0 && selection.subjects.some((s) => s.id === x.course.id),
+          )
+        : undefined,
+    rec = pick(
+      selection,
+      today,
+      entries,
+      page === 3
+        ? subject
+        : scheduled?.course.id ||
+            (page === 0 &&
+              !timer &&
+              selection.subjects.find((x) => !x.archived && priority(db, x.id, today) === 'focus')?.id) ||
+            '',
+    ),
     stats = s && weekStats(s, today, entries)
   const weekly = useWeekly(
     db,
@@ -225,6 +272,39 @@ function App() {
   function close() {
     show('')
   }
+  const [hwStart, setHwStart] = useState<HomeworkStart>({})
+  function homework(start: HomeworkStart = {}) {
+    setHwStart(start)
+    show('homework')
+  }
+  useEffect(() => {
+    if (modal || loading || observer.running) return
+    const subjects = rollWeeklyHomework(ref.current.subjects, today)
+    if (subjects !== ref.current.subjects) apply((d) => ({ ...d, subjects }))
+  }, [today, modal, loading, observer.running])
+  function saveAssignment(id: string, task: Homework, remove = false) {
+    const course = ref.current.subjects.find((x) => x.id === id && !x.archived)
+    if (!course) return false
+    const ok = apply((d) => ({
+      ...d,
+      subjects: d.subjects.map((x) => {
+        if (x.id !== id) return x
+        const rows = x.homework || []
+        const homework = remove
+          ? rows.filter((t) => t.id !== task.id)
+          : rows.some((t) => t.id === task.id)
+            ? rows.map((t) => (t.id === task.id ? task : t))
+            : [task, ...rows]
+        return { ...x, homework }
+      }),
+      chats:
+        hwStart.draft !== undefined
+          ? d.chats.map((c) => (c.id === target && c.draft === hwStart.draft ? { ...c, draft: '' } : c))
+          : d.chats,
+    }))
+    if (ok && hwStart.home !== undefined && homeText === hwStart.home) writeHome('')
+    return ok
+  }
   function updateChat(c: Chat, patch: Partial<Chat>) {
     return apply((d) => ({ ...d, chats: d.chats.map((x) => (x.id === c.id ? { ...x, ...patch } : x)) }))
   }
@@ -245,6 +325,8 @@ function App() {
   function visit(n: number, sid = '', cid = '') {
     close()
     writeHome('')
+    startPlans(0)
+    showPeriod('')
     go(n)
     setSubject(sid)
     setTarget(cid)
@@ -254,7 +336,52 @@ function App() {
     noteStatus('')
     document.querySelector('main')?.scrollTo(0, 0)
   }
-  const [articleOptions, setArticleOptions] = useState<{ query?: string; id?: string; stepId?: string }>({})
+  const [articleOptions, setArticleOptions] = useState<ReaderTarget>({})
+  const [shelfOwner, setShelfOwner] = useState('')
+  const books = page === 6,
+    inShelf = books || page === 5
+  const readerCourse = inShelf ? db.subjects.find((x) => x.id === shelfOwner) : s
+  const readerContext: ArticleContext = readerCourse
+    ? {
+        name: readerCourse.name,
+        goal: readerCourse.goal,
+        steps: readerCourse.steps,
+        articles: books ? readerCourse.readerBooks : readerCourse.articles,
+      }
+    : {
+        name: 'Без предмета',
+        goal: books ? 'Понять книгу' : 'Понять статью',
+        articles: books ? db.readerBooks : db.looseArticles,
+      }
+  function saveArticles(owner: string, articles: Article[]) {
+    if (!owner) return apply((d) => ({ ...d, [books ? 'readerBooks' : 'looseArticles']: articles }))
+    const v = ref.current.subjects.find((x) => x.id === owner)
+    return !!v && updateSubject(v, books ? { readerBooks: articles } : { articles })
+  }
+  function openFromShelf(owner: string, target: ReaderTarget = {}) {
+    const rows = owner
+      ? ref.current.subjects.find((x) => x.id === owner)?.[books ? 'readerBooks' : 'articles']
+      : books
+        ? ref.current.readerBooks
+        : ref.current.looseArticles
+    if (target.id) {
+      const a = rows?.find((x) => x.id === target.id)
+      if (!a || !rows) return
+      const index =
+        a.pins?.find((p) => p.id === target.pin)?.index ??
+        a.history.find((h) => h.at === target.answer)?.index ??
+        a.index
+      if (
+        !saveArticles(
+          owner,
+          rows.map((x) => (x === a ? { ...x, index, openedAt: Date.now() } : x)),
+        )
+      )
+        return
+    }
+    setShelfOwner(owner)
+    readArticle(target)
+  }
   const [graphId, setGraphId] = useState('')
   function openGraph(id = '') {
     setGraphId(id)
@@ -282,7 +409,8 @@ function App() {
     mode?: Mode,
     plannedMinutes?: number,
   ) {
-    const step = selected || (!challenge && !due && !draft ? course.steps?.find((x) => !x.done) : undefined)
+    const step =
+      selected || (!challenge && !due && !draft ? studySteps(course).find((x) => !x.done) : undefined)
     challenge = challenge || step?.practice
     const c: Chat = {
       id: uid(),
@@ -307,7 +435,7 @@ function App() {
     open(c.id)
     writeHome('')
   }
-  function study(step: Step, explain: boolean, material?: string) {
+  function study(step: Step, explain: boolean, material?: string, s = readerCourse) {
     if (!s || s.archived || !s.steps?.some((t) => t.id === step.id)) return
     launch(
       s,
@@ -475,6 +603,7 @@ function App() {
     setConflict(undefined)
     return write ? current.note : value
   }
+  const [merge, reviewMerge] = useState<{ id: string; local: string; base: string | null; draft: string }>()
   const [conflict, setConflict] = useState<{ id: string; text: string | null }>()
   useEffect(() => {
     function refresh() {
@@ -498,8 +627,10 @@ function App() {
   }, [folderMode, db.subjects, folder, conflict])
   async function send(c: Chat, v: Subject, retry = false) {
     if (loading || (retry ? c.messages.at(-1)?.role !== 'user' : !c.draft.trim())) return
+    const hw = !retry && !v.archived ? homeworkShortcut(c.draft) : undefined
+    if (hw !== undefined) return homework({ subject: v.id, text: hw, draft: c.draft })
     if (!demo && (!online || !model || !models.length)) {
-      show('settings')
+      setting()
       return
     }
     const messages = retry
@@ -574,12 +705,35 @@ function App() {
       busy('')
     }
   }
-  function setting() {
+  function openProfile(v: ProfileView = 'home') {
+    startProfile(v)
     show('settings')
   }
-  const label = page < 3 ? nav[page][0] : s?.name
+  function setting() {
+    openProfile('chat')
+  }
+  const openHabits = () => {
+    visit(8)
+    startPlans(3)
+  }
+  const label =
+    page === 9
+      ? 'Знания и ошибки'
+      : page === 8
+        ? 'Планы'
+        : page === 7
+          ? 'Дневник'
+          : books
+            ? 'Книги'
+            : page === 5
+              ? 'Статьи'
+              : page < 3
+                ? nav[page][0]
+                : s?.name
   const visible = db.subjects.filter((v) => !v.archived)
   const activeChats = db.chats.filter((c) => !c.archived && visible.some((v) => v.id === c.subject))
+  const pendingHomework = homeworkRows(visible)
+  const assigned = chat && s?.homework?.find((t) => t.chatId === chat.id && t.source === 'agent')
   const recent = activeChats.slice(0, 6)
   const interview = page === 4 && chat?.interview && s
   const isLesson = page === 4 && chat && !chat.interview && s
@@ -588,86 +742,136 @@ function App() {
     <aside>
       <div className="brand">
         <img src="./mark.svg" />
-        Forma <small>0.9 Stable</small>
+        Forma <small>0.9.1 Stable</small>
         <button className="icon" title="Свернуть меню" onClick={() => collapse(true)}>
           <PanelLeft />
         </button>
       </div>
-      <nav>
-        {nav.map(([title, Icon], i) => (
+      <div className="side-scroll">
+        <nav>
+          {desktop && !demo && (
+            <button
+              onClick={() => {
+                chooseLessonSubject(undefined)
+                show('assistant')
+              }}
+            >
+              <Bot />
+              Ассистент
+            </button>
+          )}
+          <button className={page === 7 ? 'on' : ''} onClick={() => visit(7)}>
+            <NotebookPen />
+            Дневник
+          </button>
+          <button className={page === 8 ? 'on' : ''} onClick={() => visit(8)}>
+            <PlanIcon />
+            Планы
+          </button>
+          <button className={page === 9 ? 'on' : ''} onClick={() => visit(9)}>
+            <BookMarked />
+            Знания и ошибки
+          </button>
+          {nav.map(([title, Icon], i) => (
+            <button
+              key={i}
+              className={page === i ? 'on' : ''}
+              onClick={() => {
+                setDate(today)
+                visit(i)
+              }}
+            >
+              <Icon />
+              {title}
+            </button>
+          ))}
+          {desktop && (
+            <button
+              aria-current={page === 5 ? 'page' : undefined}
+              className={page === 5 ? 'on' : ''}
+              onClick={() => visit(5)}
+            >
+              <BookOpen />
+              Статьи
+            </button>
+          )}
+          {desktop && (
+            <button
+              aria-current={books ? 'page' : undefined}
+              className={books ? 'on' : ''}
+              onClick={() => visit(6)}
+            >
+              <LibraryBig />
+              Книги
+            </button>
+          )}
+          {!!visible.length && (
+            <button aria-label="Домашка" onClick={() => homework()}>
+              <ClipboardList />
+              Домашка{!!pendingHomework.length && <kbd>{pendingHomework.length}</kbd>}
+            </button>
+          )}
           <button
-            key={i}
-            className={page === i ? 'on' : ''}
             onClick={() => {
-              setDate(today)
-              visit(i)
+              search('')
+              show('search')
             }}
           >
-            <Icon />
-            {title}
+            <Search />
+            Поиск<kbd>⌘ K</kbd>
           </button>
-        ))}
-        <button
-          onClick={() => {
-            search('')
-            show('search')
-          }}
-        >
-          <Search />
-          Поиск<kbd>⌘ K</kbd>
-        </button>
-      </nav>
-      <div className="sidehead">
-        Предметы
-        <button className="icon" title="Новый предмет" onClick={() => editCourse()}>
-          <Plus />
-        </button>
-      </div>
-      <nav>
-        {visible.map((v, i) => (
-          <button key={v.id} className={s === v ? 'on' : ''} onClick={() => course(v)}>
-            <i className="dot" style={{ background: tint(i) }} />
-            <span className="clip">{v.name}</span>
+        </nav>
+        <div className="sidehead">
+          Предметы
+          <button className="icon" title="Новый предмет" onClick={() => editCourse()}>
+            <Plus />
           </button>
-        ))}
-      </nav>
-      {db.subjects.some((v) => v.archived) && (
-        <details className="archived">
-          <summary>Архив предметов</summary>
-          <nav>
-            {db.subjects
-              .filter((v) => v.archived)
-              .map((v) => (
-                <button key={v.id} onClick={() => course(v)}>
-                  {v.name}
+        </div>
+        <nav>
+          {visible.map((v, i) => (
+            <button key={v.id} className={s === v ? 'on' : ''} onClick={() => course(v)}>
+              <i className="dot" style={{ background: tint(i) }} />
+              <span className="clip">{v.name}</span>
+            </button>
+          ))}
+        </nav>
+        {db.subjects.some((v) => v.archived) && (
+          <details className="archived">
+            <summary>Архив предметов</summary>
+            <nav>
+              {db.subjects
+                .filter((v) => v.archived)
+                .map((v) => (
+                  <button key={v.id} onClick={() => course(v)}>
+                    {v.name}
+                  </button>
+                ))}
+            </nav>
+          </details>
+        )}
+        {!!recent.length && (
+          <>
+            <div className="sidehead">Недавние занятия</div>
+            <nav className="history">
+              {recent.map((c) => (
+                <button className={chat === c ? 'on' : ''} key={c.id} onClick={() => open(c.id)}>
+                  <span className="clip">{c.title}</span>
                 </button>
               ))}
-          </nav>
-        </details>
-      )}
-      {!!recent.length && (
-        <>
-          <div className="sidehead">Недавние занятия</div>
-          <nav className="history">
-            {recent.map((c) => (
-              <button className={chat === c ? 'on' : ''} key={c.id} onClick={() => open(c.id)}>
-                <span className="clip">{c.title}</span>
-              </button>
-            ))}
-          </nav>
-        </>
-      )}
-      <div className="push" />
+            </nav>
+          </>
+        )}
+      </div>
       {demo && (
         <button className="demo" onClick={toggle}>
           Выйти из демо <ArrowRight />
         </button>
       )}
-      <button className="account" aria-label="Настройки профиля" onClick={setting}>
+      <button className="account" aria-label="Настройки профиля" onClick={() => openProfile()}>
         <span className="avatar">F</span>
         <div className="flex">
           <b>Мой профиль</b>
-          <small>{demo ? 'Демо-профиль' : online ? 'ChatGPT' : 'Личное пространство'}</small>
+          <small>{demo ? 'Демо-профиль' : 'Настройки и подключения'}</small>
         </div>
         <Settings2 />
       </button>
@@ -676,10 +880,13 @@ function App() {
   const candidate =
     (page === 0 || page === 3) && !rec?.due && !rec?.chat
       ? nextReview(
-          db,
+          selection,
           today,
           scheduled ? sessionMinutes(scheduled.left, budget) : budget || 30,
-          page === 3 ? subject : scheduled?.course.id || '',
+          page === 3
+            ? subject
+            : scheduled?.course.id ||
+                (page === 0 && rec && priority(db, rec.s.id, today) === 'focus' ? rec.s.id : ''),
         )
       : undefined
   const focus = candidate && candidate.key !== skipped ? candidate : undefined
@@ -759,6 +966,8 @@ function App() {
       className="ask"
       onSubmit={(e) => {
         e.preventDefault()
+        const hw = homeworkShortcut(homeText)
+        if (hw !== undefined) return homework({ subject: rec.s.id, text: hw, home: homeText })
         if (homeText.trim()) launch(rec.s, undefined, homeText)
       }}
     >
@@ -793,7 +1002,7 @@ function App() {
           </div>
           <ChevronRight />
         </button>
-        <button className="card intro" onClick={setting}>
+        <button className="card intro" onClick={() => openProfile()}>
           <Settings2 />
           <div className="flex">
             <h2>Настроить пространство</h2>
@@ -818,6 +1027,19 @@ function App() {
         )}
       </header>
       {desktop && !demo && <LocalReminder today={today} subjects={visible} open={course} />}
+      {!!visible.length && (
+        <DayStart
+          model={loading ? '' : aiModel}
+          db={db}
+          today={today}
+          entries={entries}
+          apply={apply}
+          open={() => visit(7)}
+          habits={openHabits}
+        />
+      )}
+      <HomeworkReminder subjects={visible} today={today} show={() => homework()} />
+
       {rec ? (
         <>
           <div className="session-length row">
@@ -894,9 +1116,32 @@ function App() {
             </section>
           </div>
         </>
+      ) : visible.length ? (
+        <section className="card stack">
+          <h2>Сегодня без обязательной темы</h2>
+          <p>Предметы остаются доступны через меню.</p>
+          <button className="outline" onClick={() => editWeek(monday(today))}>
+            План недели
+          </button>
+        </section>
       ) : (
         welcome
       )}
+      {desktop &&
+        !demo &&
+        (!(db.journal?.labUntil && db.journal.labUntil >= today) ||
+          !(db.journal?.readUntil && db.journal.readUntil >= today)) && (
+          <>
+            <small>Если есть время · не переносится в долги</small>
+            <DailyLab
+              today={today}
+              hideLab={(db.journal?.labUntil || '') >= today}
+              hideRead={(db.journal?.readUntil || '') >= today}
+              model={aiModel}
+              blocked={!!loading || !!observer.running}
+            />
+          </>
+        )}
     </div>
   )
   function subjectPage(v: Subject) {
@@ -948,6 +1193,7 @@ function App() {
         ) : (
           <>
             {recommend}
+            <HomeworkReminder subjects={[v]} today={today} show={() => homework({ subject: v.id })} />
             <InterviewCard key={'mock-' + v.id} {...interviewProps} subject={v} />
             {!focus && tutorBox}
           </>
@@ -975,7 +1221,7 @@ function App() {
           {desktop && !demo && (
             <button className="outline" onClick={() => readArticle()}>
               <BookOpen />
-              Статьи{v.articles?.length ? ` · ${v.articles.length}` : ''}
+              Статьи предмета{v.articles?.length ? ` · ${v.articles.length}` : ''}
             </button>
           )}
           {!!v.articles?.length && (
@@ -1001,6 +1247,7 @@ function App() {
         {desktop && !demo && <MaterialStatus subject={v} edit={() => editCourse(true)} />}
         {desktop && !demo && library(v)}
         <StudyPlan
+          clearFocus={() => updateSubject(v, { focus: undefined })}
           files={desktop && !demo}
           key={'plan-' + v.id}
           subject={v}
@@ -1103,6 +1350,7 @@ function App() {
     return (
       <Library
         key={'library-' + v.id}
+        chats={db.chats}
         subject={v}
         compact={compact}
         change={(r) => updateSubject(v, { readings: v.readings?.map((x) => (x.id === r.id ? r : x)) })}
@@ -1155,14 +1403,6 @@ function App() {
           onClick={() => toggleRail(personalNote || !rail)}
         >
           <PanelRight />
-        </button>
-        {!chat.fresh && !['exam', 'interview'].includes(chat.mode || s.mode || '') && (
-          <button className="icon" title="Лаборатория" onClick={() => show('workshop')}>
-            <FlaskConical />
-          </button>
-        )}
-        <button className="icon" title="Стек рекурсии" onClick={() => show('stack')}>
-          <Layers />
         </button>
         <button className="outline" onClick={() => noteMode(!personalNote)}>
           <BookOpen />
@@ -1233,9 +1473,6 @@ function App() {
                 <>
                   <Rich text={m.content} />
                   {references(i + 1)}
-                  {!chat.fresh && !['exam', 'interview'].includes(chat.mode || s.mode || '') && (
-                    <LabButton label="Практика по ответу" topic={chat.title} source={m.content} />
-                  )}
                   {desktop && !demo && (
                     <button
                       className="link"
@@ -1283,6 +1520,7 @@ function App() {
                     </small>
                   )}
                   <AnswerActions
+                    chat={chat}
                     key={chat.id + ':' + i}
                     subject={s}
                     text={m.content}
@@ -1324,6 +1562,44 @@ function App() {
               <h2>{chat.auto ? 'Занятие завершено тьютором' : 'Итог занятия'}</h2>
               <b>{outcomes[chat.outcome]}</b>
               <p>{chat.summary}</p>
+              {assigned ? (
+                <div className="hw-summary">
+                  <b>Домашка от ИИ · {assigned.done ? 'выполнено' : 'не выполнено'}</b>
+                  <p>{assigned.text}</p>
+                  <button className="link" onClick={() => homework({ subject: s.id })}>
+                    К заданиям
+                  </button>
+                </div>
+              ) : null}
+              {!chat.interview &&
+                (!assigned ||
+                  (!assigned.done && !assigned.items?.some((i) => i.done) && !assigned.files?.length)) &&
+                !s.archived &&
+                aiModel &&
+                chat.messages.length > 0 && (
+                  <button
+                    className="link"
+                    disabled={!!loading}
+                    onClick={() => homework({ subject: s.id, chat })}
+                  >
+                    {assigned ? 'Уточнить домашку' : 'Попросить домашку'}
+                  </button>
+                )}
+              {!chat.interview && !s.archived && (
+                <>
+                  <ConceptInbox db={db} today={today} apply={apply} chat={chat} />
+                  {aiModel && chat.messages.length > 0 && (
+                    <button
+                      className="link"
+                      title="Отправить тьютору до 120 последних реплик для анализа практики и понятий"
+                      disabled={!!observer.running || !!loading || observer.pending(chat)}
+                      onClick={() => observer.analyze(chat)}
+                    >
+                      Разобрать практику и понятия с ИИ
+                    </button>
+                  )}
+                </>
+              )}
               {chat.observation && (
                 <small>
                   {observer.pending(chat)
@@ -1353,8 +1629,8 @@ function App() {
                         Повтор · {d.date} · {d.title}
                       </small>
                     ))}
-                  {s.steps?.find((t) => !t.done) && (
-                    <small>Дальше · {s.steps.find((t) => !t.done)?.title}</small>
+                  {studySteps(s).find((t) => !t.done) && (
+                    <small>Дальше · {studySteps(s).find((t) => !t.done)?.title}</small>
                   )}
                   <button
                     className="link"
@@ -1382,90 +1658,106 @@ function App() {
               {attached.title} · стр. {attached.page} · убрать ×
             </button>
           )}
-          <textarea
-            aria-label="Сообщение"
-            maxLength={30000}
-            placeholder="Спроси о теме или вставь своё решение…"
+          <DraftBuffer
+            key={chat.id}
+            lesson={chat.id}
             value={chat.draft}
-            onChange={(e) => updateChat(chat, { draft: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                void send(chat, s)
-              }
-            }}
-          />
-          <div className="row">
-            <select
-              className="mode-picker"
-              aria-label="Режим занятия"
-              value={chat.mode || ''}
-              onChange={(e) => updateChat(chat, { mode: (e.target.value || undefined) as Mode | undefined })}
-            >
-              <option value="">Предмет · {modes[s.mode || 'auto']}</option>
-              {Object.entries(modes).map(([k, name]) => (
-                <option key={k} value={k}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {!chat.fresh && desktop && !demo && (
-              <select
-                className="lesson-mode"
-                aria-label="Материалы для вопроса"
-                disabled={!!loading}
-                value={lessonMode}
-                onChange={(e) => chooseMode(e.target.value)}
-              >
-                <option value="theory">Теория урока</option>
-                {chat.stepId && <option value="practice">Условия задач · разово</option>}
-                {chat.stepId && <option value="solution">Сверить решение · разово</option>}
-                <option value="books">Поиск в книгах · разово</option>
-              </select>
+            save={(draft) => updateChat(chat, { draft })}
+          >
+            {(input, flush) => (
+              <>
+                <textarea
+                  aria-label="Сообщение"
+                  maxLength={30000}
+                  placeholder="Спроси о теме или вставь своё решение…"
+                  {...input}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      if (flush()) void send({ ...chat, draft: input.value }, s)
+                    }
+                  }}
+                />
+                <div className="row">
+                  <select
+                    className="mode-picker"
+                    aria-label="Режим занятия"
+                    value={chat.mode || ''}
+                    onChange={(e) =>
+                      updateChat(chat, { mode: (e.target.value || undefined) as Mode | undefined })
+                    }
+                  >
+                    <option value="">Предмет · {modes[s.mode || 'auto']}</option>
+                    {Object.entries(modes).map(([k, name]) => (
+                      <option key={k} value={k}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  {!chat.fresh && desktop && !demo && (
+                    <select
+                      className="lesson-mode"
+                      aria-label="Материалы для вопроса"
+                      disabled={!!loading}
+                      value={lessonMode}
+                      onChange={(e) => chooseMode(e.target.value)}
+                    >
+                      <option value="theory">Теория урока</option>
+                      {chat.stepId && <option value="practice">Условия задач · разово</option>}
+                      {chat.stepId && <option value="solution">Сверить решение · разово</option>}
+                      <option value="books">Поиск в книгах · разово</option>
+                    </select>
+                  )}
+                  {!chat.fresh && desktop && !demo && (
+                    <button
+                      className="link"
+                      disabled={!!loading}
+                      onClick={() => showBook({ book: '', page: 1 })}
+                      title="Приложить страницу учебника"
+                    >
+                      PDF
+                    </button>
+                  )}
+                  <Import
+                    add={(t) => {
+                      if (t.length + input.value.length > 30000) return alert('Ограничение: 30 000 знаков.')
+                      updateChat(chat, { draft: input.value + '\n' + t })
+                    }}
+                  />
+                  <button className="link" onClick={setting}>
+                    {demo
+                      ? 'Демо · без ИИ'
+                      : models.find((x) => x.slug === model)?.name || 'Подключить ChatGPT'}
+                    <ChevronDown />
+                  </button>
+                  <div className="flex" />
+                  {loading === chat.id ? (
+                    <button
+                      className="icon"
+                      title="Остановить"
+                      onClick={() => {
+                        cancelled.current = true
+                        void action('cancel')
+                      }}
+                    >
+                      <Square />
+                    </button>
+                  ) : (
+                    <button
+                      className="primary icon"
+                      title="Отправить"
+                      disabled={!input.value.trim() || !!loading}
+                      onClick={() => {
+                        if (flush()) void send({ ...chat, draft: input.value }, s)
+                      }}
+                    >
+                      <ArrowUp />
+                    </button>
+                  )}
+                </div>
+              </>
             )}
-            {!chat.fresh && desktop && !demo && (
-              <button
-                className="link"
-                disabled={!!loading}
-                onClick={() => showBook({ book: '', page: 1 })}
-                title="Приложить страницу учебника"
-              >
-                PDF
-              </button>
-            )}
-            <Import
-              add={(t) => {
-                if (t.length + chat.draft.length > 30000) return alert('Ограничение: 30 000 знаков.')
-                updateChat(chat, { draft: chat.draft + '\n' + t })
-              }}
-            />
-            <button className="link" onClick={setting}>
-              {demo ? 'Демо · без ИИ' : models.find((x) => x.slug === model)?.name || 'Подключить ChatGPT'}
-              <ChevronDown />
-            </button>
-            <div className="flex" />
-            {loading === chat.id ? (
-              <button
-                className="icon"
-                title="Остановить"
-                onClick={() => {
-                  cancelled.current = true
-                  void action('cancel')
-                }}
-              >
-                <Square />
-              </button>
-            ) : (
-              <button
-                className="primary icon"
-                title="Отправить"
-                disabled={!chat.draft.trim() || !!loading}
-                onClick={() => send(chat, s)}
-              >
-                <ArrowUp />
-              </button>
-            )}
-          </div>
+          </DraftBuffer>
         </div>
       )}
     </div>
@@ -1498,15 +1790,23 @@ function App() {
               <Rich text={s.note || 'Конспект пока пуст.'} />
             </div>
           ) : (
-            <textarea
-              aria-label="Конспект"
+            <DraftBuffer
+              key={s.id}
               value={s.note}
-              placeholder="Пиши здесь или добавь ответ тьютора…"
-              onChange={(e) => {
-                updateSubject(s, { note: e.target.value })
-                noteStatus(folderMode ? 'Сохраняем в папке…' : 'Сохранено локально')
+              save={(note) => {
+                const ok = updateSubject(s, { note })
+                if (ok) noteStatus(folderMode ? 'Сохраняем в папке…' : 'Сохранено локально')
+                return ok
               }}
-            />
+            >
+              {(input) => (
+                <textarea
+                  aria-label="Конспект"
+                  placeholder="Пиши здесь или добавь ответ тьютора…"
+                  {...input}
+                />
+              )}
+            </DraftBuffer>
           )}
           <small>
             {noteState ||
@@ -1523,18 +1823,64 @@ function App() {
           <pre>{conflict.text ?? 'Файл не найден'}</pre>
           <button
             onClick={() => {
-              if (!confirm('Сохранить обе версии в локальном конспекте?')) return
-              updateSubject(s, {
-                note: [s.note, conflict.text].filter(Boolean).join('\n\n---\n\n'),
-                file: conflict.text === null ? undefined : { base: conflict.text, at: Date.now() },
+              reviewMerge({
+                id: s.id,
+                local: s.note,
+                base: conflict.text,
+                draft: [s.note, conflict.text].filter(Boolean).join('\n\n---\n\n'),
               })
-              setConflict(undefined)
-              noteStatus('Сверь текст перед записью.')
             }}
           >
             Объединить локально
           </button>
         </details>
+      )}
+      {merge?.id === s.id && (
+        <Modal title="Проверить объединение" close={() => reviewMerge(undefined)}>
+          <p>Пока это черновик. Обе исходные версии остаются на месте.</p>
+          <textarea
+            aria-label="Результат объединения"
+            rows={12}
+            style={{ width: '100%' }}
+            value={merge.draft}
+            onChange={(e) => reviewMerge({ ...merge, draft: e.target.value })}
+          />
+          <div className="row">
+            <button
+              className="primary"
+              disabled={
+                s.note !== merge.local || conflict?.id !== s.id || conflict.text !== merge.base || !folder
+              }
+              onClick={async () => {
+                const r = await action('note', { id: s.id, base: merge.base, text: merge.draft })
+                if (r.error) {
+                  fail(r.error)
+                  return
+                }
+                if (r.conflict || r.value !== merge.draft) {
+                  setConflict({ id: s.id, text: r.value ?? null })
+                  noteStatus('Файл изменился. Сравни версии заново.')
+                  return
+                }
+                const current = ref.current.subjects.find((x) => x.id === s.id)
+                if (
+                  current?.note === merge.local &&
+                  updateSubject(current, { note: merge.draft, file: { base: merge.draft, at: Date.now() } })
+                ) {
+                  setConflict(undefined)
+                  noteStatus('Записано в Obsidian')
+                } else setConflict({ id: s.id, text: merge.draft })
+                reviewMerge(undefined)
+              }}
+            >
+              Подтвердить и записать
+            </button>
+            <button onClick={() => reviewMerge(undefined)}>Отменить объединение</button>
+          </div>
+          {(merge.local !== s.note || conflict?.id !== s.id || conflict.text !== merge.base) && (
+            <p>Оригинал изменился. Скопируй нужные строки и сравни версии ещё раз.</p>
+          )}
+        </Modal>
       )}
       {advanced &&
         (folder ? (
@@ -1543,7 +1889,7 @@ function App() {
           </button>
         ) : (
           !demo && (
-            <button className="link" onClick={setting}>
+            <button className="link" onClick={() => openProfile('vault')}>
               Подключить Obsidian
             </button>
           )
@@ -1552,133 +1898,6 @@ function App() {
   )
   const q = query.toLowerCase()
   const found = (...a: (string | undefined)[]) => a.join(' ').toLowerCase().includes(q)
-  const settings = (
-    <div className="stack">
-      <div>
-        <h3>ChatGPT · подписка</h3>
-        <p>
-          При отправке вопроса в OpenAI уйдут контекст этого предмета, итоги занятий по теме (или фрагменты
-          переписки) и выбранные материалы. На повторе с нуля — без конспекта и истории. Доступ к чату ChatGPT
-          не нужен.
-        </p>
-      </div>
-      {demo ? (
-        <button className="outline" onClick={toggle}>
-          Вернуться в личное пространство
-        </button>
-      ) : desktop ? (
-        <>
-          {!!models.length && (
-            <label>
-              Модель чата
-              <select
-                value={model}
-                onChange={(e) => {
-                  choose(e.target.value)
-                  save('model', e.target.value)
-                }}
-              >
-                {!model && <option value="">Выбрать</option>}
-                {models.map((m) => (
-                  <option key={m.slug} value={m.slug}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={!db.coachOff}
-              onChange={(e) => apply((d) => ({ ...d, coachOff: !e.target.checked }))}
-            />
-            Предлагать адаптивные повторения
-          </label>
-          <UsagePanel />
-          <Agents
-            models={models}
-            model={model}
-            sol={generator}
-            value={agents}
-            disabled={!!loading || !!observer.running}
-            change={(v) => {
-              save('agents', v)
-              setAgents(v)
-            }}
-          />
-          {observer.running && (
-            <button className="link" onClick={() => action('cancel-observer')}>
-              Остановить анализ практики
-            </button>
-          )}
-          {loading ? (
-            <button className="outline" onClick={() => action('cancel')}>
-              Отменить запрос
-            </button>
-          ) : (
-            <div className="row">
-              <button className="primary" onClick={() => ai('login')}>
-                {online ? 'Войти заново' : 'Continue with ChatGPT'}
-              </button>
-              {online && (
-                <button className="outline" onClick={() => ai('logout')}>
-                  Выйти
-                </button>
-              )}
-              <button className="link" onClick={() => action('link', 'https://chatgpt.com/settings/usage')}>
-                Лимиты <ExternalLink />
-              </button>
-            </div>
-          )}
-          <div>
-            <h3>Хранилище · {folderMode ? 'Obsidian' : 'На этом Mac'}</h3>
-            <p>
-              {folderMode
-                ? folder
-                : 'Выбери папку Forma в Obsidian, чтобы открывать и сохранять там весь учебный профиль.'}
-            </p>
-          </div>
-          <button
-            className="outline"
-            disabled={!!timer || !!loading || !!observer.running}
-            onClick={async () => {
-              const r = await action('workspace', { op: 'change' })
-              if (r.error) fail(r.error)
-            }}
-          >
-            {folderMode ? 'Сменить папку' : 'Подключить папку Obsidian'}
-          </button>
-          {(timer || loading) && (
-            <small>Поставь занятие на паузу и дождись ответа преподавателя, чтобы сменить папку.</small>
-          )}
-          <BackupHistory blocked={!!timer || !!loading || !!observer.running} />
-          {folderMode && folder && (
-            <VaultProfile key={folder} blocked={!!timer || !!loading || !!observer.running} />
-          )}
-        </>
-      ) : (
-        <p>Подключение доступно в приложении для Mac.</p>
-      )}
-      {error && <div role="alert">{error}</div>}
-      <button
-        className="outline"
-        onClick={() => {
-          show('route')
-        }}
-      >
-        Маршрут
-      </button>
-      <button className="outline" onClick={() => show('rule')}>
-        Правила преподавателя
-      </button>
-      {!demo && (
-        <button className="link" onClick={toggle}>
-          Открыть демо-профиль
-        </button>
-      )}
-    </div>
-  )
   function dialog(title: string, node: ReactNode) {
     return (
       <Modal title={title} close={close}>
@@ -1758,6 +1977,78 @@ function App() {
                   />
                 ) : page === 0 ? (
                   main
+                ) : page === 8 ? (
+                  <Plans
+                    key={plansTab + ':' + requestedPeriod}
+                    db={db}
+                    apply={apply}
+                    today={today}
+                    initialTab={plansTab}
+                    initialPeriod={requestedPeriod}
+                    entries={entries}
+                    folder={folderMode}
+                  />
+                ) : page === 9 ? (
+                  <div className="stack jr">
+                    <h1>Знания и ошибки</h1>
+                    <Knowledge
+                      db={db}
+                      apply={apply}
+                      today={today}
+                      entries={entries}
+                      open={open}
+                      folder={folderMode}
+                      practice={
+                        timer || loading
+                          ? undefined
+                          : (owner, draft, id) => {
+                              const course = db.subjects.find((x) => x.id === owner && !x.archived)
+                              if (!course || ref.current.timer) return
+                              const step = course.steps?.find((t) => t.id === id)
+                              launch(course, undefined, draft, step, undefined, 'practice')
+                            }
+                      }
+                    />
+                  </div>
+                ) : page === 7 ? (
+                  <JournalPage
+                    key={requestedPeriod}
+                    habits={openHabits}
+                    oura={oura}
+                    initialDay={requestedPeriod}
+                    db={db}
+                    today={today}
+                    entries={entries}
+                    apply={apply}
+                    open={open}
+                    folder={folderMode}
+                  />
+                ) : inShelf ? (
+                  <ArticleShelf
+                    key={page}
+                    books={books}
+                    db={db}
+                    demo={demo}
+                    open={openFromShelf}
+                    finish={({ owner, article }) => {
+                      const rows =
+                        (owner
+                          ? books
+                            ? owner.readerBooks
+                            : owner.articles
+                          : books
+                            ? db.readerBooks
+                            : db.looseArticles) ?? []
+                      saveArticles(
+                        owner?.id || '',
+                        rows.map((a) =>
+                          a.id === article.id
+                            ? { ...a, finished: stage(a) !== 'Прочитано', openedAt: Date.now() }
+                            : a,
+                        ),
+                      )
+                    }}
+                  />
                 ) : page === 3 && s ? (
                   subjectPage(s)
                 ) : (
@@ -1798,14 +2089,88 @@ function App() {
           )}
         </div>
       </div>
-      {modal === 'articles' && s && (
+      {modal === 'assistant' && !demo && (
+        <Assistant
+          db={db}
+          today={today}
+          entries={entries}
+          apply={apply}
+          model={aiModel}
+          blocked={!!loading || !!observer.running}
+          close={close}
+          lessonSubject={lessonSubject}
+          undo={assistantUndo}
+          open={(where, day) => {
+            if (where === 'Дневник') {
+              visit(7)
+              showPeriod(day || '')
+              return
+            }
+            if (['Планы', 'Привычки', 'Идеи', 'Вишлист'].includes(where)) {
+              visit(8)
+              startPlans(
+                where === 'Привычки'
+                  ? 3
+                  : where === 'Идеи'
+                    ? 4
+                    : where === 'Вишлист'
+                      ? 5
+                      : day?.includes('-Q')
+                        ? 1
+                        : 0,
+              )
+              showPeriod(day || '')
+              return
+            }
+            if (where === 'План обучения' && day) {
+              visit(3, day)
+              return
+            }
+            if (where === 'Домашка') {
+              homework()
+              return
+            }
+            if (day) setDate(day)
+            visit(where === 'Календарь' ? 1 : where === 'Книги' ? 6 : 5)
+          }}
+        />
+      )}
+      {modal === 'homework' && !!visible.length && (
+        <HomeworkBoard
+          subjects={visible}
+          chats={db.chats}
+          today={today}
+          lessonTasks={
+            desktop && !demo
+              ? (id) => {
+                  chooseLessonSubject(id)
+                  show('assistant')
+                }
+              : undefined
+          }
+          start={hwStart}
+          model={aiModel}
+          blocked={!!loading || !!observer.running}
+          localFiles={desktop && !demo}
+          close={close}
+          save={saveAssignment}
+          open={open}
+        />
+      )}
+      {modal === 'articles' && (inShelf || s) && (
         <Research
-          s={s}
+          books={books}
+          shelf={inShelf ? { owner: shelfOwner, subjects: visible, choose: setShelfOwner } : undefined}
+          s={readerContext}
           initial={articleOptions}
-          practice={s.archived ? undefined : (step, text) => study(step, false, text)}
+          practice={
+            !readerCourse || readerCourse.archived
+              ? undefined
+              : (step, text) => study(step, false, text, readerCourse)
+          }
           model={aiModel}
           blocked={!!loading}
-          save={(articles) => updateSubject(s, { articles })}
+          save={(articles) => saveArticles(readerCourse?.id || '', articles)}
           settings={setting}
           close={returnToGraph ? () => openGraph(returnToGraph) : close}
         />
@@ -1821,7 +2186,83 @@ function App() {
           apply={apply}
         />
       )}
-      {modal === 'settings' && dialog('Настройки', settings)}
+      {modal === 'settings' && (
+        <Profile
+          initial={profileView}
+          close={close}
+          online={online}
+          models={models}
+          model={model}
+          selectModel={(v) => {
+            save('model', v)
+            choose(v)
+          }}
+          ai={ai}
+          loading={loading}
+          analysing={!!observer.running}
+          timer={!!timer}
+          demo={demo}
+          toggle={toggle}
+          error={error}
+          fail={fail}
+          folder={folderMode ? folder : ''}
+          oura={oura}
+          study={
+            <>
+              <div className="profile-block">
+                <h3>Преподаватель</h3>
+                <div className="row">
+                  <button className="outline" onClick={() => show('rule')}>
+                    Правила преподавателя
+                  </button>
+                  {s && (
+                    <button className="outline" onClick={() => show('route')}>
+                      Маршрут
+                    </button>
+                  )}
+                </div>
+                <small>
+                  {s
+                    ? 'Открыт предмет: ' + s.name + '. Правила можно задать для него или для всех предметов.'
+                    : 'Сейчас доступны общие правила. Для маршрута и отдельных правил сначала открой нужный предмет.'}
+                </small>
+              </div>
+              {desktop && !demo && (
+                <>
+                  <label className="row profile-check">
+                    <input
+                      type="checkbox"
+                      checked={!db.coachOff}
+                      onChange={(e) => apply((d) => ({ ...d, coachOff: !e.target.checked }))}
+                    />
+                    <span>
+                      Предлагать адаптивные повторения
+                      <small>Подбирать практику с учётом прошлых занятий.</small>
+                    </span>
+                  </label>
+                  <Agents
+                    models={models}
+                    model={model}
+                    sol={generator}
+                    value={agents}
+                    disabled={!!loading || !!observer.running}
+                    change={(v) => {
+                      save('agents', v)
+                      setAgents(v)
+                    }}
+                  />
+                  {observer.running && (
+                    <button className="link" onClick={() => action('cancel-observer')}>
+                      Остановить анализ практики
+                    </button>
+                  )}
+                  <small>Повторения и настройки разбора сохраняются сразу.</small>
+                </>
+              )}
+            </>
+          }
+        />
+      )}
       {modal === 'course' && (
         <Course
           allowSources={desktop && !demo}
@@ -1868,6 +2309,7 @@ function App() {
       )}
       {modal === 'finish' && chat && s && (
         <Finish
+          chats={db.chats}
           generationName={observerName}
           close={close}
           today={today}
@@ -1876,8 +2318,12 @@ function App() {
           step={stepForChat(s, chat)}
           entries={db.entries}
           model={!demo && online && models.length && !loading ? model : ''}
-          submit={(c, due, completed, note, next) => {
-            if (apply((d) => observer.queue(saveReview(d, c, due, completed, note, next), c.id)))
+          submit={(c, due, completed, note, next, assignment) => {
+            if (
+              apply((d) =>
+                observer.queue(saveReview(d, c, due, completed, note, next, false, assignment), c.id),
+              )
+            )
               visit(3, c.subject)
           }}
         />
@@ -1944,8 +2390,6 @@ function App() {
           }
         />
       )}
-      {modal === 'workshop' && isLesson && <Workshop topic={chat.title} close={close} />}
-      {modal === 'stack' && dialog('Стек рекурсии', <Stack />)}
       {modal === 'move' &&
         move &&
         dialog(

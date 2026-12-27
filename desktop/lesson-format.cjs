@@ -59,6 +59,13 @@ const lab = z.discriminatedUnion('type', [
   }),
 ])
 const shape = z.object({
+  // Export version belongs to the application, not the model's response schema.
+  graphModes: z
+    .array(z.enum(['base', 'bfs', 'dfs', 'dijkstra']))
+    .min(1)
+    .max(4)
+    .optional(),
+  editionFormat: z.enum(['chapter-1', 'complexity-1']).optional(),
   title: line.max(500),
   intro: line,
   sections: z
@@ -140,3 +147,41 @@ function parseLesson(text) {
   return { ...result.data, warnings }
 }
 module.exports = { parseLesson, lessonFormat }
+
+// Only new exports pass through this step. Old lessons must still render byte-for-byte.
+function prepareChapter(text) {
+  const { warnings, ...lesson } = parseLesson(text)
+  // Only the main subject selects a lab. A footnote on complexity must not redirect a graph lesson.
+  const focus = lesson.title
+  delete lesson.graphModes
+  const complexity =
+    !/^(?:bfs|dfs|(?:алгоритм )?дейкстр|(?:поиск|обход) в (?:ширину|глубину))/i.test(focus) &&
+    /асимптотик|асимптотическ|big[ -]?o\b|(?:временн|алгоритмическ|пространственн)\S*\s+сложност|сложност\S* алгоритм|[oо]\s*[,/]\s*Ω\s*(?:и|,|\/)\s*Θ/iu.test(
+      focus,
+    )
+  lesson.editionFormat = complexity ? 'complexity-1' : 'chapter-1'
+  if (!complexity) {
+    const modes = []
+    if (/\bbfs\b|(?:обход|поиск)\S* в ширину/i.test(focus)) modes.push('bfs')
+    if (/\bdfs\b|(?:обход|поиск)\S* в глубину/i.test(focus)) modes.push('dfs')
+    if (/дейкстр|\bdijkstra/i.test(focus)) modes.push('dijkstra')
+    if (
+      !modes.length &&
+      /(?:^|[^\p{L}])граф(?:а|е|ом|у|ы|ов|ам|ами|ах)?(?!\p{L})|(?:списк|матриц)\S* смежности|\bgraphs?\b/iu.test(
+        focus,
+      ) &&
+      !/(?:^|\s)ориентированн|топологич|(?:^|\s)взвешен|union.?find|поток|остов|граф знаний|граф обучения|кратчайш|двудольн/i.test(
+        focus,
+      )
+    )
+      modes.push('base')
+    if (modes.length) lesson.graphModes = modes
+  }
+  const labs = lesson.sections.filter((s) => s.lab).length
+  if (!complexity && !lesson.graphModes && !labs)
+    warnings.push('Нет встроенных экспериментов: добавлена тренировка с восстановлением пропущенных понятий.')
+  const body = JSON.stringify(lesson)
+  if (body.length > 180000) throw Error('Глава слишком длинная для сохранения.')
+  return { lesson: { ...lesson, warnings }, body }
+}
+module.exports.prepareChapter = prepareChapter

@@ -3,10 +3,11 @@ import { BookOpen, Check, FileCode2, ListChecks } from 'lucide-react'
 import { Modal, Rich } from './ui.tsx'
 import { suggestions } from './extract.ts'
 import { HtmlNote } from './HtmlNote.tsx'
-import type { Step, Subject } from './domain.ts'
+import type { Step, Subject, Chat } from './domain.ts'
 
 export function AnswerActions({
   subject,
+  chat,
   text,
   saveNote,
   archive,
@@ -17,6 +18,7 @@ export function AnswerActions({
   settings,
 }: {
   subject: Subject
+  chat: Chat
   text: string
   archive: (title: string, body: string) => string
   saveNote: (v: string) => boolean
@@ -165,6 +167,7 @@ export function AnswerActions({
       )}
       {panel === 'html' && (
         <HtmlNote
+          chat={chat}
           archive={archive}
           text={text}
           subject={subject}
