@@ -71,6 +71,7 @@ if (!app.requestSingleInstanceLock()) {
     )
     space = workspace(db, backup)
     space.boot()
+    const review = require('./note-review.cjs').reviewer(db, backup)
     const oura = require('./oura.cjs').oura(db, {
       safeStorage,
       shell,
@@ -105,10 +106,45 @@ if (!app.requestSingleInstanceLock()) {
       },
     })
     session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false))
+    function prepareSave(previous, payload) {
+      if (previous) {
+        const removed = previous.subjects.filter((s) => !payload.subjects.some((v) => s.id === v.id))
+        const bookCount = (p) =>
+          (p.readerBooks?.length || 0) + p.subjects.reduce((n, s) => n + (s.readerBooks?.length || 0), 0)
+        const articleCount = (p) =>
+          (p.looseArticles?.length || 0) + p.subjects.reduce((n, s) => n + (s.articles?.length || 0), 0)
+        const destructive =
+          bookCount(payload) < bookCount(previous) ||
+          removed.length > 0 ||
+          articleCount(payload) < articleCount(previous) ||
+          payload.chats.length < previous.chats.length ||
+          payload.entries.length < previous.entries.length
+        backup.checkpoint(destructive)
+        for (const s of removed) {
+          index.clear(s.id, true)
+          db.set('materials:' + s.id, null)
+          for (const t of s.steps || []) db.set(require('./lesson-files.cjs').key(s.id, t.id), null)
+        }
+        if (destructive)
+          for (const c of previous.chats)
+            if (!payload.chats.some((x) => x.id === c.id)) db.set('excerpts:' + c.id, null)
+      }
+
+      if (previous?.subjects !== payload.subjects) homework.register(payload.subjects)
+    }
     ipcMain.on('state', (ev, key, payload) => {
       if (valid(ev) && key === 'startup' && payload === undefined) {
         ev.returnValue = {
           value: { prompt: space.prompt, folder: space.folderMode(), warning: space.warning },
+        }
+        return
+      }
+      if (valid(ev) && key === 'note-commit') {
+        try {
+          if (space.prompt || restoring || transferring) throw Error('busy')
+          ev.returnValue = { value: review.commit(payload) }
+        } catch {
+          ev.returnValue = { error: true }
         }
         return
       }
@@ -197,46 +233,28 @@ if (!app.requestSingleInstanceLock()) {
       }
       if (
         !valid(ev) ||
-        !['personal', 'demo', 'profile', 'folder', 'model', 'weeklyAuto', 'agents'].includes(key)
+        (key === 'personal-edit' && payload === undefined) ||
+        !['personal-edit', 'personal', 'demo', 'profile', 'folder', 'model', 'weeklyAuto', 'agents'].includes(
+          key,
+        )
       ) {
         ev.returnValue = { error: true }
         return
       }
       try {
         if (payload !== undefined && key !== 'folder') {
-          if (space.prompt || (restoring && key === 'personal')) {
+          if (space.prompt || (restoring && (key === 'personal' || key === 'personal-edit'))) {
             ev.returnValue = { value: false, error: true }
             return
           }
-          if (key === 'personal') {
-            const previous = db.get(key)
-            if (previous) {
-              const removed = previous.subjects.filter((s) => !payload.subjects.some((v) => s.id === v.id))
-              const bookCount = (p) =>
-                (p.readerBooks?.length || 0) +
-                p.subjects.reduce((n, s) => n + (s.readerBooks?.length || 0), 0)
-              const articleCount = (p) =>
-                (p.looseArticles?.length || 0) + p.subjects.reduce((n, s) => n + (s.articles?.length || 0), 0)
-              const destructive =
-                bookCount(payload) < bookCount(previous) ||
-                removed.length > 0 ||
-                articleCount(payload) < articleCount(previous) ||
-                payload.chats.length < previous.chats.length ||
-                payload.entries.length < previous.entries.length
-              backup.checkpoint(destructive)
-              for (const s of removed) {
-                index.clear(s.id, true)
-                db.set('materials:' + s.id, null)
-                for (const t of s.steps || []) db.set(require('./lesson-files.cjs').key(s.id, t.id), null)
-              }
-              if (destructive)
-                for (const c of previous.chats)
-                  if (!payload.chats.some((x) => x.id === c.id)) db.set('excerpts:' + c.id, null)
-            }
+          if (key === 'personal-edit') {
+            if (db.get('profile') !== 'personal') throw Error('profile')
+            db.patch(payload, prepareSave)
+          } else {
+            if (key === 'personal') prepareSave(db.get(key), payload)
+            db.set(key, payload)
           }
-          if (key === 'personal') homework.register(payload.subjects)
-          db.set(key, payload)
-          if (key === 'personal' || key === 'model') backup.schedule()
+          if (key === 'personal-edit' || key === 'personal' || key === 'model') backup.schedule()
         }
         ev.returnValue = { value: payload === undefined ? db.get(key) : true }
       } catch {
@@ -248,6 +266,21 @@ if (!app.requestSingleInstanceLock()) {
       if (!valid(ev)) return { error: 'Недоступно' }
       if (transferring && restoring) return { error: 'Дождись завершения переноса.' }
       try {
+        if (task === 'note-review') {
+          try {
+            if (space.prompt || restoring || transferring) throw Error('busy')
+            return { review: review.preview(data?.id) }
+          } catch (e) {
+            return {
+              error:
+                e.message === 'unchanged'
+                  ? 'В этом файле нет новых правок.'
+                  : e.message === 'shared'
+                    ? 'Сначала отключи передачу цели в ИИ-планирование.'
+                    : 'Нет подходящих правок. Меняй только текст с отступом в четыре пробела. Проверь структуру, подпись и синхронизацию файла. Обе версии сохранены.',
+            }
+          }
+        }
         if (task === 'oura') return await oura.run(data)
         if (task === 'diary-file' || task === 'habit-options') {
           if (space.prompt || restoring || db.get('profile') !== 'personal' || !space.folderMode())
@@ -274,7 +307,14 @@ if (!app.requestSingleInstanceLock()) {
           if (space.prompt || restoring || db.get('profile') !== 'personal' || !space.folderMode())
             return { error: 'Нужен личный профиль с рабочей папкой Obsidian.' }
           try {
-            return { value: require('./knowledge-export.cjs').save(db, data?.subject) }
+            const maps = require('./knowledge-export.cjs')
+            if (data?.op === 'status') return { mapScopes: maps.scopes(db) }
+            if (data?.op === 'configure') {
+              const value = maps.configure(db, data.subject, data.enabled)
+              return { value, mapScopes: maps.scopes(db) }
+            }
+            if (data?.op !== undefined) throw Error('op')
+            return { value: maps.save(db, data?.subject) }
           } catch {
             return { error: 'Не удалось сохранить граф. Проверь синхронизацию рабочей папки и размер карты.' }
           }

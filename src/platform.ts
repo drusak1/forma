@@ -58,6 +58,12 @@ export type AssistantContext = {
   unavailable: string[]
 }
 export type Reply = {
+  mapScopes?: string[]
+  review?: {
+    ticket: string
+    file: string
+    diff: { label: string; key: string; local: string; external: string; both: boolean }[]
+  }
   oura?: {
     connected: boolean
     callback: string

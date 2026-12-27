@@ -44,6 +44,10 @@ test('paper annotations · precise excerpts, inline guide, confirmed Crossref, r
     await click('Создать предмет')
     await p.locator('[name=goal]').fill('ML')
     await p.locator('dialog .primary').click()
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Статьи предмета')
     await p.getByLabel('Название статьи').fill('Methods')
     await p.getByText('Вставить текст').click()
@@ -90,6 +94,10 @@ test('paper annotations · precise excerpts, inline guide, confirmed Crossref, r
     await p.getByTitle('Предыдущий фрагмент').click()
     await p.reload()
     await click('ML')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Читать · Methods')
     await click('Все пометки · 4')
     await p.getByLabel('Поиск по пометкам').fill('маску')

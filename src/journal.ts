@@ -83,7 +83,8 @@ export type Journal = {
   labUntil?: string
   readUntil?: string
 }
-export type Edit = (fn: (d: State) => State) => boolean
+export type Approval = { ticket?: string; review?: { ticket: string; keys: string[]; written?: boolean } }
+export type Edit = (fn: (d: State) => State, approval?: Approval) => boolean
 export const periodKey = (date: string) => date.slice(0, 4) + '-Q' + Math.ceil(+date.slice(5, 7) / 3)
 export const when = (c: Chat) =>
   c.assessedAt ? local(c.assessedAt) : c.messages.at(-1)?.at ? local(c.messages.at(-1)!.at!) : c.date

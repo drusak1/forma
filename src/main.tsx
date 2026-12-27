@@ -1,3 +1,4 @@
+import { delta } from '../desktop/profile-delta.mjs'
 import { Profile, type ProfileView } from './Profile.tsx'
 import { useOura } from './Oura.tsx'
 import { Plans } from './Plans.tsx'
@@ -148,10 +149,16 @@ function App() {
   const cancelled = useRef(false)
   const [db, set] = useState(initial),
     ref = useRef(db)
-  function apply(update: (d: State) => State, operator?: { ticket?: string }) {
-    const next = update(ref.current)
+  function apply(update: (d: State) => State, operator?: import('./journal.ts').Approval) {
+    let next = update(ref.current)
     try {
-      if (operator) {
+      if (operator?.review) {
+        const result = window.forma?.state('note-commit', operator.review).value as
+          { journal: State['journal']; written: boolean } | undefined
+        if (!result) return false
+        operator.review.written = result.written
+        next = { ...ref.current, journal: result.journal }
+      } else if (operator) {
         if (
           !window.forma?.state('operator-commit', {
             previous: JSON.parse(JSON.stringify(ref.current)),
@@ -160,6 +167,9 @@ function App() {
           }).value
         )
           return false
+      } else if (desktop && profile === 'personal') {
+        const edits = delta(ref.current, next)
+        if (edits !== '[]') save('personal-edit', edits)
       } else save(profile, next)
     } catch {
       alert('Не удалось записать данные. Проверь место на диске.')
@@ -327,6 +337,7 @@ function App() {
     writeHome('')
     startPlans(0)
     showPeriod('')
+    selectSubjectTab(0)
     go(n)
     setSubject(sid)
     setTarget(cid)
@@ -533,7 +544,15 @@ function App() {
         if (v.connected) ai('models')
       })
     window.forma?.onBackupWarning((message) => fail(message))
-    window.forma?.onPause(() => apply((d) => (d.timer ? stop(d, d.timer.beat) : d)))
+    window.forma?.onPause(() => {
+      // Main has already persisted the final heartbeat. Adopt its timer rows
+      // rather than applying a second prepend against the old list of entries.
+      const persisted = read<State>(profile)
+      if (!persisted) return
+      const next = { ...ref.current, timer: persisted.timer, entries: persisted.entries }
+      ref.current = next
+      set(next)
+    })
     const interval = setInterval(() => {
       const t = Date.now()
       tick(t)
@@ -1144,6 +1163,7 @@ function App() {
         )}
     </div>
   )
+  const [subjectTab, selectSubjectTab] = useState(0)
   function subjectPage(v: Subject) {
     const due = db.due.filter((d) => d.subject === v.id && !d.done)
     return (
@@ -1157,186 +1177,240 @@ function App() {
             <button className="icon" title="Настройки предмета" onClick={() => editCourse(true)}>
               <SlidersHorizontal />
             </button>
-            {!!v.steps?.length && (
-              <button className="primary" onClick={() => openGraph()}>
-                <Network />
-                Граф обучения
-              </button>
-            )}
-            <button
-              className="outline"
-              onClick={() => {
-                show('route')
-              }}
-            >
-              Маршрут
-            </button>
-            <button className="outline" onClick={() => show('method')}>
-              Методика
-            </button>
-            <button className="outline" onClick={() => show('rule')}>
-              Правила
-            </button>
             <button className="outline" onClick={() => noteMode(!personalNote)}>
               <BookOpen />
               Конспект
             </button>
           </div>
         </header>
-        {v.archived ? (
-          <section className="card row">
-            <b className="flex">Предмет в архиве</b>
-            <button className="outline" onClick={() => updateSubject(v, { archived: false })}>
-              Вернуть из архива
+
+        <div className="km-switch" role="group" aria-label="Раздел предмета">
+          {['Занятия', 'Практика', 'Материалы', 'История', 'Тьютор'].map((name, i) => (
+            <button key={i} aria-pressed={subjectTab === i} onClick={() => selectSubjectTab(i)}>
+              {name}
             </button>
-          </section>
-        ) : (
-          <>
-            {recommend}
-            <HomeworkReminder subjects={[v]} today={today} show={() => homework({ subject: v.id })} />
-            <InterviewCard key={'mock-' + v.id} {...interviewProps} subject={v} />
-            {!focus && tutorBox}
-          </>
-        )}
-        {desktop && !demo && !v.archived && (
-          <Practice
-            key={'practice-' + v.id}
-            s={v}
-            db={db}
-            repeat={(q) => launch(v, undefined, '', undefined, q)}
-            observer={observer}
-            model={aiModel}
-            blocked={!!loading}
-            apply={apply}
-            open={open}
-            settings={setting}
-            rules={() => show('rule')}
-          />
-        )}
-        <ChangeStatus db={db} s={v} change={saveCoaching} />
-        <div className="row tutor-mode">
-          {desktop && !demo && !v.archived && (
-            <ObsidianImport key={'import-' + v.id} subject={v} settings={() => editCourse(true)} />
-          )}
-          {desktop && !demo && (
-            <button className="outline" onClick={() => readArticle()}>
-              <BookOpen />
-              Статьи предмета{v.articles?.length ? ` · ${v.articles.length}` : ''}
-            </button>
-          )}
-          {!!v.articles?.length && (
-            <button className="link flex clip" onClick={() => readArticle({ id: v.articles![0].id })}>
-              Читать · {v.articles[0].title.slice(0, 45)}
-            </button>
-          )}
-          <label>
-            Формат по умолчанию
-            <select
-              value={v.mode || 'auto'}
-              onChange={(e) => updateSubject(v, { mode: e.target.value as Mode })}
-            >
-              {Object.entries(modes).map(([k, name]) => (
-                <option key={k} value={k}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          ))}
         </div>
-        <TutorStyle value={v.style || {}} update={(style) => updateSubject(v, { style })} />
-        {desktop && !demo && <MaterialStatus subject={v} edit={() => editCourse(true)} />}
-        {desktop && !demo && library(v)}
-        <StudyPlan
-          clearFocus={() => updateSubject(v, { focus: undefined })}
-          files={desktop && !demo}
-          key={'plan-' + v.id}
-          subject={v}
-          chats={activeChats}
-          edit={() => {
-            show('route')
-          }}
-          start={(step, pending) => (pending ? resume(pending) : launch(v, undefined, '', step))}
-          toggle={(step) =>
-            updateSubject(v, {
-              steps: v.steps?.map((x) => (x.id === step.id ? toggleCredit(x) : x)),
-            })
-          }
-        />
-        {stats && (
+        <div hidden={subjectTab !== 0}>
+          <div className="stack">
+            {v.archived ? (
+              <section className="card row">
+                <b className="flex">Предмет в архиве</b>
+                <button className="outline" onClick={() => updateSubject(v, { archived: false })}>
+                  Вернуть из архива
+                </button>
+              </section>
+            ) : (
+              <>
+                {recommend}
+                <HomeworkReminder subjects={[v]} today={today} show={() => homework({ subject: v.id })} />
+
+                {!focus && tutorBox}
+              </>
+            )}
+            <div className="row">
+              {' '}
+              {!!v.steps?.length && (
+                <button className="outline" onClick={() => openGraph()}>
+                  <Network />
+                  Граф обучения
+                </button>
+              )}
+              <button
+                className="outline"
+                onClick={() => {
+                  show('route')
+                }}
+              >
+                Маршрут
+              </button>
+            </div>
+            <StudyPlan
+              clearFocus={() => updateSubject(v, { focus: undefined })}
+              files={desktop && !demo}
+              key={'plan-' + v.id}
+              subject={v}
+              chats={activeChats}
+              edit={() => {
+                show('route')
+              }}
+              start={(step, pending) => (pending ? resume(pending) : launch(v, undefined, '', step))}
+              toggle={(step) =>
+                updateSubject(v, {
+                  steps: v.steps?.map((x) => (x.id === step.id ? toggleCredit(x) : x)),
+                })
+              }
+            />
+            {stats && (
+              <section className="card">
+                <header>
+                  <h2>За неделю · {duration(stats.ms)}</h2>
+                  <button className="link" onClick={() => editCourse(true)}>
+                    {stats.goal.days
+                      ? `${stats.days} / ${stats.goal.days} дн. по ${stats.goal.minutes} мин`
+                      : 'Задать цель'}
+                  </button>
+                </header>
+                {stats.goal.days - stats.days > stats.dates.filter((x) => x >= today).length && (
+                  <p>До конца недели не хватает дней для цели. Можно изменить план.</p>
+                )}
+              </section>
+            )}
+            {!!due.length && (
+              <section className="card">
+                <h2>Вернуться позже</h2>
+                {due.map((d) => (
+                  <div key={d.id} className="listitem">
+                    <button className="flex left" onClick={() => open(d.chat)}>
+                      {d.title}
+                      <small>
+                        {dateText(d.date)} · переносов: {d.moves}
+                      </small>
+                    </button>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        const pending = activeChats.find(
+                          (x) => x.reviewId === d.id && x.outcome === undefined,
+                        )
+                        if (pending) resume(pending)
+                        else launch(v, d)
+                      }}
+                    >
+                      Начать
+                    </button>
+                    <button
+                      onClick={() => {
+                        toMove(d)
+                        show('move')
+                      }}
+                    >
+                      Перенести
+                    </button>
+                    <button
+                      className="icon"
+                      title="Снять с повторения"
+                      onClick={() =>
+                        apply((x) => ({ ...x, due: x.due.map((y) => (y === d ? { ...d, done: true } : y)) }))
+                      }
+                    >
+                      <X />
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+          </div>
+        </div>
+        <div hidden={subjectTab !== 1}>
+          <div className="stack">
+            {!v.archived && (
+              <>
+                {' '}
+                <InterviewCard key={'mock-' + v.id} {...interviewProps} subject={v} />
+              </>
+            )}
+            {desktop && !demo && !v.archived && (
+              <Practice
+                key={'practice-' + v.id}
+                s={v}
+                db={db}
+                repeat={(q) => launch(v, undefined, '', undefined, q)}
+                observer={observer}
+                model={aiModel}
+                blocked={!!loading}
+                apply={apply}
+                open={open}
+                settings={setting}
+                rules={() => show('rule')}
+              />
+            )}
+
+            {(demo || !desktop || v.archived) && (
+              <p>Историю попыток и ошибок смотри в разделе «Знания и ошибки».</p>
+            )}
+          </div>
+        </div>
+        <div hidden={subjectTab !== 2}>
+          <div className="stack">
+            <div className="row tutor-mode">
+              {desktop && !demo && !v.archived && (
+                <ObsidianImport key={'import-' + v.id} subject={v} settings={() => editCourse(true)} />
+              )}
+              {desktop && !demo && (
+                <button className="outline" onClick={() => readArticle()}>
+                  <BookOpen />
+                  Статьи предмета{v.articles?.length ? ` · ${v.articles.length}` : ''}
+                </button>
+              )}
+              {!!v.articles?.length && (
+                <button className="link flex clip" onClick={() => readArticle({ id: v.articles![0].id })}>
+                  Читать · {v.articles[0].title.slice(0, 45)}
+                </button>
+              )}
+            </div>{' '}
+            {desktop && !demo && <MaterialStatus subject={v} edit={() => editCourse(true)} />}
+            {desktop && !demo && library(v)}
+            {(demo || !desktop) && (
+              <p>Для библиотеки и импорта открой личный профиль на Mac. Конспект доступен вверху.</p>
+            )}
+          </div>
+        </div>
+        <div hidden={subjectTab !== 3}>
+          {' '}
           <section className="card">
             <header>
-              <h2>За неделю · {duration(stats.ms)}</h2>
-              <button className="link" onClick={() => editCourse(true)}>
-                {stats.goal.days
-                  ? `${stats.days} / ${stats.goal.days} дн. по ${stats.goal.minutes} мин`
-                  : 'Задать цель'}
+              <h2>История занятий</h2>
+              <button className="link" onClick={() => launch(v)}>
+                <Plus />
+                Новое занятие
               </button>
             </header>
-            {stats.goal.days - stats.days > stats.dates.filter((x) => x >= today).length && (
-              <p>До конца недели не хватает дней для цели. Можно изменить план.</p>
-            )}
+            <Management
+              key={v.id}
+              db={db}
+              s={v}
+              open={open}
+              apply={apply}
+              blocked={!!timer || !!loading || !!observer.running}
+              home={() => visit(0)}
+            />
           </section>
-        )}
-        {!!due.length && (
-          <section className="card">
-            <h2>Вернуться позже</h2>
-            {due.map((d) => (
-              <div key={d.id} className="listitem">
-                <button className="flex left" onClick={() => open(d.chat)}>
-                  {d.title}
-                  <small>
-                    {dateText(d.date)} · переносов: {d.moves}
-                  </small>
+        </div>
+        <div hidden={subjectTab !== 4}>
+          <div className="stack">
+            <section className="card stack">
+              <h2>Как вести занятия</h2>
+              <div className="row">
+                {' '}
+                <button className="outline" onClick={() => show('method')}>
+                  Методика
                 </button>
-                <button
-                  className="link"
-                  onClick={() => {
-                    const pending = activeChats.find((x) => x.reviewId === d.id && x.outcome === undefined)
-                    if (pending) resume(pending)
-                    else launch(v, d)
-                  }}
-                >
-                  Начать
-                </button>
-                <button
-                  onClick={() => {
-                    toMove(d)
-                    show('move')
-                  }}
-                >
-                  Перенести
-                </button>
-                <button
-                  className="icon"
-                  title="Снять с повторения"
-                  onClick={() =>
-                    apply((x) => ({ ...x, due: x.due.map((y) => (y === d ? { ...d, done: true } : y)) }))
-                  }
-                >
-                  <X />
+                <button className="outline" onClick={() => show('rule')}>
+                  Правила
                 </button>
               </div>
-            ))}
-          </section>
-        )}
-        <section className="card">
-          <header>
-            <h2>История занятий</h2>
-            <button className="link" onClick={() => launch(v)}>
-              <Plus />
-              Новое занятие
-            </button>
-          </header>
-          <Management
-            key={v.id}
-            db={db}
-            s={v}
-            open={open}
-            apply={apply}
-            blocked={!!timer || !!loading || !!observer.running}
-            home={() => visit(0)}
-          />
-        </section>
+              <div className="row tutor-mode">
+                {' '}
+                <label>
+                  Формат по умолчанию
+                  <select
+                    value={v.mode || 'auto'}
+                    onChange={(e) => updateSubject(v, { mode: e.target.value as Mode })}
+                  >
+                    {Object.entries(modes).map(([k, name]) => (
+                      <option key={k} value={k}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <TutorStyle value={v.style || {}} update={(style) => updateSubject(v, { style })} />
+            </section>
+            <ChangeStatus db={db} s={v} change={saveCoaching} />
+          </div>
+        </div>
       </div>
     )
   }

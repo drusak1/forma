@@ -87,6 +87,10 @@ test('standalone library without courses, read status, review jump, linked subje
     await expect(shelf.locator('.shelf-item')).toHaveCount(1)
     await expect(shelf).not.toContainText('Methods')
     await click('ML')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Читать · Курс')
     await expect(p.getByLabel('Исходный фрагмент')).toHaveValue('Course material')
     expect(errors).toEqual([])

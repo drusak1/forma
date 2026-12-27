@@ -7,12 +7,59 @@ function store(file) {
   db.exec(
     `PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS data (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   )
-  const get = (key) => {
+  // Crash-safe incremental journal. Replacing the base and dropping the
+  // pending edits is a single SQLite statement, including on restore/undo.
+  db.exec(`CREATE TABLE IF NOT EXISTS profile_edits(seq INTEGER PRIMARY KEY, body TEXT NOT NULL);
+  CREATE TRIGGER IF NOT EXISTS personal_reset AFTER INSERT ON data WHEN NEW.name='personal'
+    BEGIN DELETE FROM profile_edits; END;`)
+  const { merge } = require('./profile-delta.mjs')
+  let cached,
+    count = 0,
+    bytes = 0
+  const base = (key) => {
     const row = db.prepare('SELECT value FROM data WHERE name=?').get(key)
     return row ? JSON.parse(row.value) : null
   }
+  function current() {
+    if (cached) return cached
+    let value = base('personal')
+    count = bytes = 0
+    for (const { body } of db.prepare('SELECT body FROM profile_edits ORDER BY seq').iterate()) {
+      value = merge(value, body)
+      count++
+      bytes += body.length
+    }
+    cached = value
+    return value
+  }
+  function get(key) {
+    if (key !== 'personal') return base(key)
+    // Existing callers (pause, snapshots, reconciliation) expect a private copy.
+    return structuredClone(current())
+  }
+  function compact() {
+    const value = current()
+    if (count) set('personal', value)
+  }
+  function patch(raw, prepare) {
+    if (typeof raw !== 'string') throw Error('delta')
+    const previous = current(),
+      next = merge(previous, raw)
+    prepare(previous, next)
+    if (count >= 127 || bytes + raw.length > 2_000_000) set('personal', next)
+    else {
+      db.prepare('INSERT INTO profile_edits(body) VALUES(?)').run(raw)
+      count++
+      bytes += raw.length
+    }
+    cached = next
+  }
   function set(key, value) {
     db.prepare('INSERT OR REPLACE INTO data VALUES(?,?)').run(key, JSON.stringify(value))
+    if (key === 'personal') {
+      cached = undefined
+      count = bytes = 0
+    }
   }
   function pause() {
     for (const key of ['demo', 'personal']) {
@@ -41,11 +88,28 @@ function store(file) {
       fn()
       db.exec('COMMIT')
     } catch (e) {
+      cached = undefined
       db.exec('ROLLBACK')
       throw e
     }
   }
-  return { get, set, pause, transaction, close: () => db.close() }
+  // Recover unfinished writes before workspace reconciliation or a new session.
+  if (db.prepare('SELECT 1 FROM profile_edits LIMIT 1').get()) compact()
+  return {
+    get,
+    set,
+    patch,
+    compact,
+    pause,
+    transaction,
+    close: () => {
+      try {
+        if (count) compact()
+      } finally {
+        db.close()
+      }
+    },
+  }
 }
 function noteFile(dir, id, base, next) {
   if (!/^[a-f0-9-]{36}$/.test(id) || !dir || fs.realpathSync(dir) !== dir) throw Error('invalid path')

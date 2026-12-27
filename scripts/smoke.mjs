@@ -14,7 +14,7 @@ try {
     version: app.getVersion(),
   }))
   assert.ok(info.packaged && info.path.endsWith(temp.split('/').pop()))
-  assert.equal(info.version, '0.9.1')
+  assert.equal(info.version, '0.9.2')
   const page = await app.firstWindow()
   assert.ok(!(await page.evaluate(() => window.forma.state('startup').value.isolated)))
   await page.getByText('Где хранить занятия?').waitFor({ timeout: 5000 })
@@ -83,6 +83,10 @@ try {
   assert.match(await page.locator('.topic-panel').innerText(), /попыток: 1/)
   await page.getByRole('button', { name: 'Закрыть граф' }).click({ timeout: 4000 })
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click({ timeout: 5000 })
+  await page
+    .getByRole('group', { name: 'Раздел предмета' })
+    .getByRole('button', { name: 'Практика', exact: true })
+    .click()
   await click('Новое интервью')
   await click('Начать попытку')
   const room = page.locator('.mock-room')

@@ -166,3 +166,12 @@
   font-size: 13px;
   line-height: 1.5;
 }
+.review-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+  background: #f4f6fb;
+  padding: 12px;
+  border-radius: 10px;
+}

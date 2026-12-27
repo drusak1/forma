@@ -171,7 +171,7 @@ function projections(db, subject) {
   notes.set(folder + filename, JSON.stringify(canvas))
   return notes
 }
-function save(db, subject) {
+function writeMap(db, subject) {
   const { fingerprint, snapshot } = require('./portable.cjs'),
     root = db.get('folder'),
     state = db.get('portable')
@@ -180,8 +180,67 @@ function save(db, subject) {
   const files = projections(snapshot(db).personal, subject)
   const report = require('./journal.cjs').writeProjections(root, files)
   const dest = path.basename(root) + '/Знания/Граф'
-  return report.conflicts.length
+  const message = report.conflicts.length
     ? `Обновлено: ${report.written}. Пропущено: ${report.conflicts.length}. Проверь права или ручные изменения: ${report.conflicts.slice(0, 2).join(', ')}`
     : `Снимок в ${dest} · заметок: ${files.size - 1}. Изменено файлов: ${report.written}. Открой «${path.basename([...files.keys()].at(-1))}».`
+  return { message, files, ok: !report.conflicts.length }
+}
+function save(db, subject) {
+  return writeMap(db, subject).message
 }
 module.exports = { projections, save }
+
+// Opt-in is specific to this Mac, directory identity and snapshot scope. Never
+// infer permission from the presence of a Canvas, including one received by Git.
+function settingsKey(root) {
+  const st = require('node:fs').lstatSync(root)
+  if (!st.isDirectory()) throw Error('directory')
+  return 'auto-map:' + key(JSON.stringify([root, st.dev, st.ino]))
+}
+function scopes(db) {
+  return (db.get(settingsKey(db.get('folder'))) || []).map((r) => r.subject)
+}
+function configure(db, subject, enabled) {
+  const root = db.get('folder'),
+    setting = settingsKey(root),
+    prior = db.get(setting) || []
+  if (typeof enabled !== 'boolean' || typeof subject !== 'string') throw Error('choice')
+  const rows = prior.filter((r) => r.subject !== subject)
+  if (!enabled) {
+    db.set(setting, rows)
+    return 'Автообновление выключено. Файлы остались в папке.'
+  }
+  if (prior.length !== rows.length) throw Error('already enabled')
+  const { message: result, files, ok } = writeMap(db, subject)
+  if (!ok) return result + ' Автообновление не включено.'
+  db.set(setting, [...rows, { subject, signature: key(JSON.stringify([...files])) }])
+  return 'Автообновление включено. ' + result
+}
+function refresh(db, root, profile, notify) {
+  if (db.get('profile') !== 'personal' || db.get('folder') !== root || db.get('workspace') !== 'folder')
+    return
+  const setting = settingsKey(root),
+    rows = db.get(setting) || []
+  let changed = false
+  for (const row of rows) {
+    if (row.subject && !profile.subjects.some((s) => s.id === row.subject && !s.archived)) continue
+    if (!profile.subjects.some((s) => !s.archived)) continue
+    const files = projections(profile, row.subject),
+      signature = key(JSON.stringify([...files]))
+    if (signature === row.signature) continue
+    const report = require('./journal.cjs').writeProjections(root, files)
+    if (report.conflicts.length) {
+      if (!row.paused)
+        notify(
+          `Карта знаний: пропущено файлов — ${report.conflicts.length}. Проверь ручные правки и доступ к папке.`,
+        )
+      row.paused = true
+    } else {
+      delete row.paused
+      row.signature = signature
+    }
+    changed = true
+  }
+  if (changed) db.set(setting, rows)
+}
+Object.assign(module.exports, { configure, scopes, refresh })

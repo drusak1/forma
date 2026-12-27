@@ -63,6 +63,10 @@ test('Mozilla PDF: local text layer, exact pins, region only, offline reopen and
     await click('Создать предмет')
     await p.locator('[name=goal]').fill('ML')
     await p.locator('dialog .primary').click()
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Статьи предмета')
     await click('PDF или текст')
     const ready = p.locator('.pdf-sheet[data-current=true] .pdf-page[data-ready=true]')
@@ -123,6 +127,10 @@ test('Mozilla PDF: local text layer, exact pins, region only, offline reopen and
     writeFileSync(file, 'changed')
     await p.reload()
     await click('ML')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Читать · paper.pdf')
     await ready.waitFor()
     await expect(p.getByLabel('Страница PDF', { exact: true })).toHaveValue('1')

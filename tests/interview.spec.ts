@@ -44,6 +44,10 @@ test('interview: strict prompts, recovery, cited feedback retry, clean replay an
     await click('Создать предмет')
     await p.locator('[name=goal]').fill('Coding')
     await p.locator('dialog .primary').click()
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Практика', exact: true })
+      .click()
     await click('Новое интервью')
     await p.getByLabel('ИИ выбирает уточнения').check()
     await click('Начать попытку')
@@ -85,6 +89,10 @@ test('interview: strict prompts, recovery, cited feedback retry, clean replay an
     await click('Завершить и открыть разбор')
     await expect(room).not.toContainText('Получить разбор ИИ')
     await click('К предмету')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Практика', exact: true })
+      .click()
     await click('Новое интервью')
     await p.getByLabel('Направление').selectOption('language')
     await p.getByLabel('Условия попытки').selectOption('training')

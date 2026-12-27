@@ -4,7 +4,7 @@
 
 [Quick start](#quick-start) · [Руководство на русском](docs/GUIDE.ru.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)
 
-> **Forma source · 0.9.1** — Apple Silicon, Russian-language interface. Try the demo without an AI account.
+> **Forma source · 0.9.2** — Apple Silicon, Russian-language interface. Try the demo without an AI account.
 
 **Published Mac build (0.9.0):** [DMG](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.dmg) · [ZIP](https://github.com/drusak1/forma/releases/download/v0.9.0/Forma-0.9.0-macOS-arm64.zip) · [SHA-256 checksums](https://github.com/drusak1/forma/releases/download/v0.9.0/SHA256SUMS.txt) · [Release notes](https://github.com/drusak1/forma/releases/tag/v0.9.0)
 

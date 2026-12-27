@@ -162,16 +162,23 @@ function projections(p, hadQueue = false) {
   require('./strategy.cjs').projectPlans(p, notes, local(Date.now()), safe, block)
   return notes
 }
-function exportNotes(root, p) {
+function exportNotes(root, p, db) {
   const queueDir = path.join(root, 'Повторение')
   let hadQueue = false
   try {
     hadQueue =
       fs.lstatSync(queueDir).isDirectory() && fs.lstatSync(path.join(queueDir, 'Очередь.md')).isFile()
   } catch {}
-  return writeProjections(root, projections(p, hadQueue))
+  const files = projections(p, hadQueue),
+    report = writeProjections(root, files)
+  if (db) {
+    const { remember } = require('./note-review.cjs')
+    const skipped = new Set(report.conflicts)
+    for (const [file, text] of files) if (!skipped.has(file)) remember(db, root, file, text)
+  }
+  return report
 }
-function writeProjections(root, files) {
+function writeProjections(root, files, reviewed) {
   if (!root || fs.realpathSync(root) !== root) throw Error('folder')
   const conflicts = []
   let written = 0
@@ -221,8 +228,9 @@ function writeProjections(root, files) {
         return fs.readFileSync(target, 'utf8')
       }
       const prior = read()
+      if (reviewed && (canvas || relative !== reviewed.file || prior !== reviewed.raw)) throw Error('changed')
       if (prior === content) continue
-      if (prior !== null) {
+      if (prior !== null && !reviewed) {
         if (canvas) {
           const { formaChecksum, ...graph } = JSON.parse(prior)
           if (

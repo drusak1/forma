@@ -35,6 +35,10 @@ test('attach notes and Google Docs when creating Polish, check saved settings, r
     page = await app.firstWindow()
     await fake()
     await page.getByText('Польский', { exact: true }).first().click()
+    await page
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await page.locator('.source-status').click()
     await expect(page.locator('dialog input[type=url]')).toHaveValue(link)
     await page.getByTitle('Обновить сейчас').click()

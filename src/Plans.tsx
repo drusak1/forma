@@ -1,3 +1,4 @@
+import { NoteReview } from './NoteReview.tsx'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { uid, shift, dateText, type State } from './domain.ts'
@@ -878,6 +879,7 @@ export function Plans(
           </button>
         ))}
       </div>
+      {props.folder && tab < 2 && <NoteReview id={tab === 0 ? year : period} apply={apply} />}
       {tab === 0 ? (
         <section className="stack card" key={year}>
           <Note

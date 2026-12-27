@@ -112,14 +112,26 @@ test('today to fresh practice, plan confirmation and undo, study modes and analy
     await expect(p.locator('dialog')).toContainText('Пока нет замеров.')
     await click('Закрыть')
     await click('Math')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Практика', exact: true })
+      .click()
     await click('Аналитика')
     await expect(p.locator('.analysis-panel')).toContainText('logic')
     await click('7 дней')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Тьютор', exact: true })
+      .click()
     await p.getByLabel('Формат по умолчанию').selectOption('lecture')
     await p.getByText('Как объяснять в этом предмете').click()
     await p.getByLabel('Глубина').selectOption('2')
     await p.reload()
     await click('Math')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Тьютор', exact: true })
+      .click()
     await expect(p.getByLabel('Формат по умолчанию')).toHaveValue('lecture')
     await expect(p.getByLabel('Глубина')).toHaveValue('2')
   } finally {
@@ -154,6 +166,10 @@ test('reader sends only the selected paragraph, reopens on the right page and re
     await click('Создать предмет')
     await p.locator('[name=goal]').fill('ML')
     await p.locator('dialog .primary').click()
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Статьи предмета')
     await p.getByLabel('Название статьи').fill('Attention')
     await p.getByText('Вставить текст').click()
@@ -195,6 +211,10 @@ test('reader sends only the selected paragraph, reopens on the right page and re
     await expect(p.locator('.attention:not(:has(.plot))')).toContainText('отличий нет')
     await p.reload()
     await click('ML')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await click('Читать · Attention')
     await expect(p.getByLabel('Место чтения')).toHaveValue('1')
     await expect(p.locator('.reader')).toContainText('Прочитано 1 из 2')

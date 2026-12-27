@@ -943,13 +943,18 @@ function portable(db, notify = () => {}, root) {
     cancel()
     if (db.get('workspace') === 'folder') {
       try {
-        const report = require('./journal.cjs').exportNotes(dir, value.personal)
+        const report = require('./journal.cjs').exportNotes(dir, value.personal, db)
         if (report.conflicts.length)
           notify(
             `Не перезаписаны заметки (${report.conflicts.length}): ${report.conflicts.slice(0, 2).join(', ')}. Проверь внешние изменения. Данные профиля сохранены.`,
           )
       } catch {
         notify('Не удалось обновить Markdown дневника. Профиль сохранён.')
+      }
+      try {
+        require('./knowledge-export.cjs').refresh(db, dir, value.personal, notify)
+      } catch {
+        notify('Не удалось обновить карту знаний. Профиль сохранён.')
       }
     }
   }

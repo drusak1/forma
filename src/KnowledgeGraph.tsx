@@ -102,7 +102,9 @@ function LinkForm({ map, n, apply, close }: { map: StudyMap; n: Vertex; apply: E
   )
 }
 function ExportMap({ all, roots, subject }: { all: Vertex[]; roots: Vertex[]; subject?: string }) {
-  const [choice, choose] = useState('')
+  const [choice, choose] = useState(''),
+    [scopes, update] = useState<string[]>()
+  const enabled = scopes?.includes(choice)
   const [shown, show] = useState(false),
     [busy, wait] = useState(false),
     [report, set] = useState('')
@@ -112,6 +114,8 @@ function ExportMap({ all, roots, subject }: { all: Vertex[]; roots: Vertex[]; su
         className="outline"
         onClick={() => {
           choose(subject || '')
+          update(undefined)
+          void action('knowledge-export', { op: 'status' }).then((r) => update(r.mapScopes))
           show(true)
           set('')
         }}
@@ -155,8 +159,31 @@ function ExportMap({ all, roots, subject }: { all: Vertex[]; roots: Vertex[]; su
               дневника и личных планов. Файлы могут синхронизироваться через Git.
             </small>
             <small>
-              Ручные правки и старые файлы не удаляются. Чтобы включить новые занятия, обнови снимок здесь.
+              Ручные правки и старые файлы не удаляются. Автообновление действует только для выбранной карты
+              на этом Mac.
             </small>
+            {scopes && (
+              <div className="row">
+                <b>Автообновление: {enabled ? 'включено' : 'выключено'}</b>
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={async () => {
+                    wait(true)
+                    const result = await action('knowledge-export', {
+                      op: 'configure',
+                      subject: choice,
+                      enabled: !enabled,
+                    })
+                    if (result.mapScopes) update(result.mapScopes)
+                    set(result.error || result.value || 'Не удалось изменить настройку.')
+                    wait(false)
+                  }}
+                >
+                  {enabled ? 'Выключить' : 'Сохранить и обновлять автоматически'}
+                </button>
+              </div>
+            )}
             {report && <p role="status">{report}</p>}
             <div className="row">
               <button

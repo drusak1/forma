@@ -1,3 +1,4 @@
+import { NoteReview } from './NoteReview.tsx'
 import { KnowledgeGraph } from './KnowledgeGraph.tsx'
 import { KnowledgeImport } from './KnowledgeImport.tsx'
 import { StickSession } from './StickSession.tsx'
@@ -335,22 +336,32 @@ export function Knowledge(
     practice?: (owner: string, draft: string, step?: string) => void
   },
 ) {
-  const [map, show] = useState(false)
+  const [tab, show] = useState(0)
   return (
     <>
       <div className="km-switch" role="group" aria-label="Вид знаний">
-        <button aria-pressed={!map} onClick={() => show(false)}>
-          Справочник и ошибки
-        </button>
-        <button aria-pressed={map} onClick={() => show(true)}>
-          Граф знаний
-        </button>
+        {['Понятия', 'Ошибки и навыки', 'Граф знаний'].map((label, i) => (
+          <button key={i} aria-pressed={tab === i} onClick={() => show(i)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {map ? <KnowledgeGraph {...props} /> : <Reference {...props} />}
+      <div hidden={tab === 2}>
+        <div className="stack">
+          <Reference {...props} errorsOnly={tab === 1} />
+        </div>
+      </div>
+      {tab === 2 && <KnowledgeGraph {...props} />}
     </>
   )
 }
-function Reference({ db, apply, today, open }: Common & { open: (id: string) => void }) {
+function Reference({
+  db,
+  apply,
+  today,
+  open,
+  errorsOnly,
+}: Common & { open: (id: string) => void; errorsOnly: boolean }) {
   const [query, search] = useState(''),
     [owner, choose] = useState(''),
     [form, edit] = useState<{ subject: string; chat?: string; term: string; definition: string }>(),
@@ -358,26 +369,34 @@ function Reference({ db, apply, today, open }: Common & { open: (id: string) => 
   const cards = db.journal?.cards || [],
     subjects = db.subjects.filter((s) => !s.archived && (!owner || owner === s.id)),
     matches = (s: string) => s.toLowerCase().includes(query.trim().toLowerCase())
+  const filtered = cards.filter(
+    (c) =>
+      subjects.some((s) => s.id === c.subject) &&
+      matches(c.term + ' ' + (c.section || '') + ' ' + c.definition),
+  )
+  const evidence = errorsOnly ? subjects.map((s) => ({ s, rows: evidenceRows(db, s) })) : []
   return (
     <>
       <section className="card stack">
-        <header>
-          <h2>База знаний · {cards.length}</h2>
-          <KnowledgeImport db={db} apply={apply} />
-          {!form && subjects.length > 0 && (
-            <button
-              className="outline"
-              onClick={() => edit({ subject: subjects[0].id, term: '', definition: '' })}
-            >
-              Добавить понятие
-            </button>
-          )}
-        </header>
+        {!errorsOnly && (
+          <header>
+            <h2>Мои понятия · {filtered.length}</h2>
+            <KnowledgeImport db={db} apply={apply} />
+            {!form && subjects.length > 0 && (
+              <button
+                className="outline"
+                onClick={() => edit({ subject: subjects[0].id, term: '', definition: '' })}
+              >
+                Добавить понятие
+              </button>
+            )}
+          </header>
+        )}
         <div className="row">
           <input
             className="flex"
             aria-label="Искать по знаниям"
-            placeholder="Понятие, навык или ошибка"
+            placeholder={errorsOnly ? 'Навык или ошибка' : 'Название или объяснение'}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -397,62 +416,69 @@ function Reference({ db, apply, today, open }: Common & { open: (id: string) => 
               ))}
           </select>
         </div>
-        {db.chats
-          .filter(
-            (c) =>
-              (!owner || c.subject === owner) &&
-              c.concepts?.length &&
-              matches(c.title + ' ' + c.concepts.map((x) => x.term + ' ' + x.section).join(' ')),
-          )
-          .map((chat) => (
-            <ConceptInbox key={chat.id} chat={chat} db={db} apply={apply} today={today} />
-          ))}
-        {subjects.map((s) => (
-          <div key={s.id}>
-            {cards
+        {!errorsOnly && (
+          <>
+            {db.chats
               .filter(
-                (c) => c.subject === s.id && matches(c.term + ' ' + (c.section || '') + ' ' + c.definition),
+                (c) =>
+                  (!owner || c.subject === owner) &&
+                  c.concepts?.length &&
+                  matches(c.title + ' ' + c.concepts.map((x) => x.term + ' ' + x.section).join(' ')),
               )
-              .map((c) => (
-                <details key={c.id}>
-                  <summary>
-                    {s.name} · {c.section && c.section + ' · '}
-                    {c.term}
-                  </summary>
-                  <p className="jr-answer">{c.definition}</p>
-                  {c.origin && (
-                    <small>
-                      {c.origin.source} · «{c.origin.quote}»
-                    </small>
-                  )}
-                  {c.chat && (
-                    <button className="link" onClick={() => open(c.chat!)}>
-                      К уроку
-                    </button>
-                  )}
-                  <button
-                    className="link"
-                    onClick={() => {
-                      if (confirm('Убрать понятие из базы и повторений?'))
-                        update(apply, (j) => ({
-                          ...j,
-                          cards: j.cards?.filter((k) => k.id !== c.id),
-                          connections: j.connections?.filter(
-                            (e) => ![e.from, e.to].includes('concept:' + c.subject + ':' + c.id),
-                          ),
-                        }))
-                    }}
-                  >
-                    Убрать понятие
-                  </button>
-                </details>
+              .map((chat) => (
+                <ConceptInbox key={chat.id} chat={chat} db={db} apply={apply} today={today} />
               ))}
-          </div>
-        ))}
-        <p>
-          В базу и повторение попадает только подтверждённое понятие. Задания и решения автоматически сюда не
-          копируются.
-        </p>
+            {subjects
+              .filter((s) => filtered.some((c) => c.subject === s.id))
+              .map((s) => (
+                <div key={s.id}>
+                  {filtered
+                    .filter((c) => c.subject === s.id)
+                    .map((c) => (
+                      <details key={c.id}>
+                        <summary>
+                          {s.name} · {c.section && c.section + ' · '}
+                          {c.term}
+                        </summary>
+                        <p className="jr-answer">{c.definition}</p>
+                        {c.origin && (
+                          <small>
+                            {c.origin.source} · «{c.origin.quote}»
+                          </small>
+                        )}
+                        {c.chat && (
+                          <button className="link" onClick={() => open(c.chat!)}>
+                            К уроку
+                          </button>
+                        )}
+                        <button
+                          className="link"
+                          onClick={() => {
+                            if (confirm('Убрать понятие из базы и повторений?'))
+                              update(apply, (j) => ({
+                                ...j,
+                                cards: j.cards?.filter((k) => k.id !== c.id),
+                                connections: j.connections?.filter(
+                                  (e) => ![e.from, e.to].includes('concept:' + c.subject + ':' + c.id),
+                                ),
+                              }))
+                          }}
+                        >
+                          Убрать понятие
+                        </button>
+                      </details>
+                    ))}
+                </div>
+              ))}
+            {!filtered.length && (
+              <p>
+                {query
+                  ? 'Среди сохранённых понятий ничего не найдено.'
+                  : 'Здесь появятся понятия, которые ты подтвердишь после урока или добавишь сам.'}
+              </p>
+            )}
+          </>
+        )}
       </section>
       {form && (
         <Modal
@@ -517,48 +543,62 @@ function Reference({ db, apply, today, open }: Common & { open: (id: string) => 
           </form>
         </Modal>
       )}
-      {!query && <WeeklyEvidence db={db} today={today} open={open} owner={owner} />}
-      {subjects.map((s) => {
-        const rows = evidenceRows(db, s),
-          skills = Array.from(new Map(rows.map((a) => [a.skill.toLowerCase(), a])).values()).filter((a) =>
-            matches(a.skill),
-          ),
-          errors = rows.filter((a) => a.error && matches(a.error + ' ' + a.skill))
-        if (!errors.length && !skills.length) return null
-        return (
-          <section className="card stack" key={s.id}>
-            <h2>{s.name}</h2>
-            <details open={!!query}>
-              <summary>Журнал ошибок · {errors.length}</summary>
-              {errors.map((a) => (
-                <div className="jr-line" key={a.id}>
-                  <small>
-                    {a.date} · {a.fixed ? 'Исправлено' : a.skill}
-                  </small>
-                  <p>{a.error}</p>
-                  <button className="link" onClick={() => open(a.chat)}>
-                    Посмотреть попытку
-                  </button>
-                </div>
-              ))}
+      {errorsOnly && (
+        <>
+          {!evidence.some(({ rows }) =>
+            rows.some((a) => matches(a.skill) || matches((a.error || '') + ' ' + a.skill)),
+          ) && <p>{query ? 'Ничего не найдено.' : 'Пока нет попыток для разбора.'}</p>}
+          {evidence.map(({ s, rows }) => {
+            const skills = Array.from(new Map(rows.map((a) => [a.skill.toLowerCase(), a])).values()).filter(
+                (a) => matches(a.skill),
+              ),
+              errors = rows.filter((a) => a.error && matches(a.error + ' ' + a.skill))
+            if (!errors.length && !skills.length) return null
+            return (
+              <section className="card stack" key={s.id}>
+                <header>
+                  <h2>{s.name}</h2>
+                  <small>Не исправлено: {errors.filter((a) => !a.fixed).length}</small>
+                </header>
+                <details open={!!query && !!errors.length}>
+                  <summary>Журнал ошибок · {errors.length}</summary>
+                  {errors.map((a) => (
+                    <div className="jr-line" key={a.id}>
+                      <small>
+                        {a.date} · {a.fixed ? 'Исправлено' : a.skill}
+                      </small>
+                      <p>{a.error}</p>
+                      <button className="link" onClick={() => open(a.chat)}>
+                        Посмотреть попытку
+                      </button>
+                    </div>
+                  ))}
+                </details>
+                <details>
+                  <summary>Навыки из уроков · {skills.length}</summary>
+                  {skills.map((a) => (
+                    <div className="row jr-line" key={a.id}>
+                      <span className="flex">{a.skill}</span>
+                      <button
+                        className="link"
+                        onClick={() => edit({ subject: s.id, term: a.skill, chat: a.chat, definition: '' })}
+                      >
+                        В базу знаний
+                      </button>
+                    </div>
+                  ))}
+                </details>
+              </section>
+            )
+          })}
+          {!query && evidence.some((x) => x.rows.length) && (
+            <details className="card">
+              <summary>Итоги практики за неделю</summary>
+              <WeeklyEvidence db={db} today={today} open={open} owner={owner} />
             </details>
-            <details>
-              <summary>Навыки из уроков · {skills.length}</summary>
-              {skills.map((a) => (
-                <div className="row jr-line" key={a.id}>
-                  <span className="flex">{a.skill}</span>
-                  <button
-                    className="link"
-                    onClick={() => edit({ subject: s.id, term: a.skill, chat: a.chat, definition: '' })}
-                  >
-                    В базу знаний
-                  </button>
-                </div>
-              ))}
-            </details>
-          </section>
-        )
-      })}
+          )}
+        </>
+      )}
     </>
   )
 }
@@ -667,6 +707,7 @@ export function JournalPage(
             <b>Учёба · {duration(stats.actual)}</b>
           </header>
           <DiaryStatus key={day} day={day} folder={folder} entry={days[day]} dirty={dirty} />
+          {folder && !dirty && <NoteReview id={day} apply={apply} diary />}
           <OuraDay day={day} days={days} entry={d} control={props.oura} today={day === today} />
           <DayRatings day={day} days={days} save={save} />
           {days[shift(day, -1)]?.tomorrow && <p>Со вчера: {days[shift(day, -1)]?.tomorrow}</p>}

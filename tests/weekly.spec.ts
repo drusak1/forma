@@ -90,6 +90,10 @@ test('Sunday catch-up, persistence, corrections, trash and archives in an isolat
     await click('Сохранить оценку')
     await expect(page.locator('.messages')).toContainText('С опорой')
     await click('Курс')
+    await page
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Материалы', exact: true })
+      .click()
     await expect(page.locator('.library .listitem')).toHaveCount(1)
     await page.getByTitle('Управление конспектом').click()
     await page.locator('dialog input').fill('Новая глава')
@@ -104,6 +108,10 @@ test('Sunday catch-up, persistence, corrections, trash and archives in an isolat
     await page.getByText('Корзина · 1').click()
     await click('Вернуть')
     await expect(page.locator('.library .listitem')).toHaveCount(1)
+    await page
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'История', exact: true })
+      .click()
     await page.getByTitle('Управление чатом').click()
     await click('В архив')
     await click('Архив занятий · 1')

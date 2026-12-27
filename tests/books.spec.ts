@@ -230,6 +230,10 @@ test('Obsidian import · preview, approve, reopen and send only current lesson t
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] })
     }, folder)
     const scan = async () => {
+      await p
+        .getByRole('group', { name: 'Раздел предмета' })
+        .getByRole('button', { name: 'Материалы', exact: true })
+        .click()
       await click('Импорт из Obsidian')
       await click('Выбрать папку с материалами')
       await expect(p.locator('.vault-item')).toHaveCount(4)
@@ -240,6 +244,10 @@ test('Obsidian import · preview, approve, reopen and send only current lesson t
     await p.locator('.vault-item').filter({ hasText: '01 Geometry.md' }).getByText('Предпросмотр').click()
     await expect(p.locator('.vault-item pre')).toHaveText('ACTIVE_NOTE')
     await click('Отмена')
+    await p
+      .getByRole('group', { name: 'Раздел предмета' })
+      .getByRole('button', { name: 'Занятия', exact: true })
+      .click()
     await click('Материалы: Geometry')
     await expect(p.locator('.lesson-resources')).toContainText('Файлы не прикреплены')
     await click('Закрыть')
